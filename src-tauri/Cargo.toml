@@ -19,7 +19,7 @@ tauri-plugin-opener = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["full"] }
 uuid = { version = "1", features = ["v4"] }
 dirs = "6"
@@ -42,6 +42,9 @@ log = "0.4"
 regex = "1"
 chrono = "0.4"
 
+# Same-directory temporary files for atomic OAuth token replacement.
+tempfile = "3"
+
 # MSVC can fail with D8050 while emitting CodeView records (-Z7) for
 # ring's C sources. Keep debug symbols for the application itself.
 [profile.dev.package.ring]
@@ -56,8 +59,8 @@ debug = false
 [profile.dev.package.lzma-sys]
 debug = false
 
-[dev-dependencies]
-tempfile = "3"
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Security_Authorization", "Win32_Storage_FileSystem"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

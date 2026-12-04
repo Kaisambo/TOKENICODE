@@ -1,3 +1,4 @@
+pub mod codex;
 mod commands;
 mod diagnostics;
 pub mod env_manager;
@@ -3416,6 +3417,11 @@ fn extract_session_info(path: &std::path::Path) -> (String, String) {
 /// original `-`, then ` ` (space), then `.` — whichever produces a path
 /// that actually exists on disk wins.
 fn decode_project_name(encoded: &str) -> String {
+    // Already absolute: literal dashes in directory names are not separators.
+    let bytes = encoded.as_bytes();
+    if matches!(bytes, [drive, b':', b'\\' | b'/', ..] if drive.is_ascii_alphabetic()) {
+        return encoded.to_owned();
+    }
     // Detect Windows-style encoded paths: "C-Users-..." (drive letter prefix without leading dash)
     // vs Unix-style: "-Users-..." (leading dash = root /)
     let is_windows_path = encoded.len() >= 2
@@ -3425,7 +3431,8 @@ fn decode_project_name(encoded: &str) -> String {
     let (trimmed, root, sep) = if is_windows_path {
         // Windows: "C-Users-foo" → root = "C:\", rest = "Users-foo"
         let drive = &encoded[0..1];
-        let rest = &encoded[2..]; // skip "C-"
+        // Both ':' and the following separator may be encoded as dashes.
+        let rest = encoded[2..].strip_prefix('-').unwrap_or(&encoded[2..]);
         (rest, format!("{}:\\", drive), "\\")
     } else {
         // Unix: "-Users-foo" → root = "/", rest = "Users-foo"
@@ -3462,6 +3469,12 @@ fn decode_project_name(encoded: &str) -> String {
             // Separators to try: hyphen (original name), space, dot
             for join_sep in ["-", " ", "."] {
                 let candidate = slice.join(join_sep);
+                // An empty component resolves to the parent itself, not a match.
+                // Win32 ignores trailing dots and spaces during lookup. Accepting
+                // such aliases consumes the empty part belonging to a hidden child.
+                if candidate.is_empty() || (is_windows_path && candidate.ends_with([' ', '.'])) {
+                    continue;
+                }
                 let full_path = format!(
                     "{}{}{}",
                     parent,
@@ -8404,20 +8417,17 @@ mod decode_tests {
     use super::decode_project_name;
     use tempfile::TempDir;
 
-    /// Encode a Unix absolute path the way Claude CLI encodes project dirs:
-    /// `/` → `-`, `.` before a path component → empty part (so `/.foo` → `--foo`).
+    /// Build a project directory key rather than passing a native Windows path.
     fn encode_path(path: &str) -> String {
-        // Replace leading `/` with `-`, then all remaining `/` with `-`.
-        // Dots at the start of a component become empty parts between dashes.
-        let mut encoded = String::new();
-        for ch in path.chars() {
-            if ch == '/' {
-                encoded.push('-');
-            } else {
-                encoded.push(ch);
-            }
-        }
-        encoded
+        path.replace(['/', '\\', ':', '.', ' '], "-")
+    }
+
+    #[test]
+    fn windows_drive_paths_preserve_root_and_native_names() {
+        let native = r"Q:\nonexistent9999\ppt-maker\jd 设计";
+        assert_eq!(decode_project_name(native), native);
+        assert_eq!(decode_project_name("Q--nonexistent9999-aaa"), r"Q:\nonexistent9999\aaa");
+        assert_eq!(decode_project_name("Q-nonexistent9999-aaa"), r"Q:\nonexistent9999\aaa");
     }
 
     #[test]
@@ -8462,17 +8472,7 @@ mod decode_tests {
 
         let full_path = hidden.to_string_lossy().to_string();
         let encoded = encode_path(&full_path);
-        // The `.` in `.claude-worktrees` encodes as an empty part → `--claude-worktrees`
-        let encoded = encoded.replacen("-.", "--", 1);
-
-        let result = decode_project_name(&encoded);
-        println!("Encoded: {}", encoded);
-        println!("Result:  {}", result);
-        assert!(
-            result.contains(".claude"),
-            "Expected .claude in path, got: {}",
-            result
-        );
+        assert_eq!(decode_project_name(&encoded), full_path);
     }
 
     #[test]
