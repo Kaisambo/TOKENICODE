@@ -1,6 +1,7 @@
 {
   "name": "tokenicode",
   "private": true,
+  "packageManager": "pnpm@9.15.9",
   "version": "0.11.2",
   "type": "module",
   "scripts": {

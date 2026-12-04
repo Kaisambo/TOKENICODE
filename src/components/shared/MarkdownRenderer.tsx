@@ -115,7 +115,7 @@ function AsyncImage({ src, alt }: { src: string; alt?: string }) {
               text-accent border border-accent/25 hover:bg-accent/20
               transition-smooth cursor-pointer flex-shrink-0"
           >
-            {t('msg.authorize') ?? '授权'}
+            {t('msg.authorize')}
           </button>
         </div>
         {alt && (

@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 
+import { useT } from '../../lib/i18n';
+
 interface FindBarProps {
   query: string;
   setQuery: (q: string) => void;
@@ -11,6 +13,7 @@ interface FindBarProps {
 }
 
 export function FindBar({ query, setQuery, matchIndex, matchCount, next, prev, close }: FindBarProps) {
+  const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -38,7 +41,7 @@ export function FindBar({ query, setQuery, matchIndex, matchCount, next, prev, c
             close();
           }
         }}
-        placeholder="查找…"
+        placeholder={t('find.query')}
         className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-text-muted"
       />
       <span className="text-text-tertiary text-[12px] whitespace-nowrap tabular-nums">
@@ -48,7 +51,7 @@ export function FindBar({ query, setQuery, matchIndex, matchCount, next, prev, c
         onClick={prev}
         disabled={matchCount === 0}
         className="p-0.5 rounded hover:bg-bg-secondary disabled:opacity-30 transition-colors"
-        title="上一个 (Shift+Enter)"
+        title={t('find.prev')}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <polyline points="18 15 12 9 6 15" />
@@ -58,7 +61,7 @@ export function FindBar({ query, setQuery, matchIndex, matchCount, next, prev, c
         onClick={next}
         disabled={matchCount === 0}
         className="p-0.5 rounded hover:bg-bg-secondary disabled:opacity-30 transition-colors"
-        title="下一个 (Enter)"
+        title={t('find.next')}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <polyline points="6 9 12 15 18 9" />
@@ -67,7 +70,7 @@ export function FindBar({ query, setQuery, matchIndex, matchCount, next, prev, c
       <button
         onClick={close}
         className="p-0.5 rounded hover:bg-bg-secondary transition-colors ml-0.5"
-        title="关闭 (Esc)"
+        title={t('find.close')}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />

@@ -233,7 +233,7 @@ export function GeneralTab() {
         <div>
           <h3 className="text-[13px] font-medium text-text-primary mb-2">{t('settings.language')}</h3>
           <div className="inline-flex rounded-lg border border-border-subtle overflow-hidden">
-            {(['zh', 'en'] as const).map((l) => (
+            {(['ru', 'en'] as const).map((l) => (
               <button
                 key={l}
                 onClick={() => setLocale(l)}
@@ -244,7 +244,7 @@ export function GeneralTab() {
                     : 'text-text-muted hover:bg-bg-secondary'
                   }`}
               >
-                {l === 'zh' ? '中文' : 'EN'}
+                {l === 'ru' ? 'Русский' : 'English'}
               </button>
             ))}
           </div>

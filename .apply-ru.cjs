@@ -1,0 +1,12 @@
+const fs=require('node:fs'), cp=require('node:child_process');
+const file='src/lib/i18n.ts', text=fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n');
+const base=cp.execFileSync('git',['show','HEAD:'+file],{encoding:'utf8'}).replace(/\r\n/g,'\n');
+const en=s=>s.split('\n  en: {')[1].split('\n  },')[0];
+const rx=/^(    '([^']+)': )(.+),$/gm;
+const orig=[...en(base).matchAll(rx)], vals=fs.readFileSync('.ru-values.tmp','utf8').trimEnd().split(/\r?\n/);
+const i=orig.findIndex(x=>x[2]==='msg.questionLoading');if(vals.length===orig.length-1)vals.splice(i,0,'Загрузка…');
+if(vals.length!==orig.length)throw Error(`length: ${vals.length} != ${orig.length}`);
+const pairs=new Map(orig.map((x,j)=>[x[2],vals[j]])); const tokens=s=>[...s.matchAll(/\{\w+\}/g)].map(x=>x[0]).sort().join();
+pairs.set('conv.renameTaskGroup','Переименовать группу'); pairs.set('conv.dissolveTaskGroup','Расформировать группу'); pairs.set('conv.ungrouped','Без группы');
+const ru=en(text).replace(rx,(_,p,k,v)=>{const s=pairs.get(k); if(!s){console.log('Additional key:',k,v);return p+v+',';} if(tokens(s)!==tokens(v))throw Error(`Placeholders: ${k} ${s}`); return p+(s.includes('${')?'`'+s+'`':JSON.stringify(s))+',';});
+fs.writeFileSync(file,text.replace(/\n  zh: \{[\s\S]*?\n  \},\n(\s*en: \{)/,()=> '\n  ru: {'+ru+'\n  },\n\n  en: {')); console.log('Prepared', vals.length,'translations');

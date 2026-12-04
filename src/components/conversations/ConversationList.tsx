@@ -554,17 +554,17 @@ export function ConversationList() {
   // --- Session group handlers ---
   // Create an empty group in a workspace (workspace header → "create group").
   const handleCreateGroup = useCallback((projectKey: string) => {
-    const id = useGroupStore.getState().createGroup(projectKey, '新任务组');
+    const id = useGroupStore.getState().createGroup(projectKey, t('conv.newGroupName'));
     setRenamingGroupId(id); // jump straight into inline rename
-  }, []);
+  }, [t]);
 
   // Create a group and drop this session into it (session → "create group").
   const handleCreateGroupWithSession = useCallback((session: SessionListItem) => {
     const ws = normalizeProjectKey(session.project || session.projectDir);
-    const id = useGroupStore.getState().createGroup(ws, '新任务组');
+    const id = useGroupStore.getState().createGroup(ws, t('conv.newGroupName'));
     useGroupStore.getState().addToGroup(session.id, id);
     setRenamingGroupId(id);
-  }, []);
+  }, [t]);
 
   const handleAddToGroup = useCallback((session: SessionListItem, groupId: string) => {
     useGroupStore.getState().addToGroup(session.id, groupId);
@@ -875,6 +875,7 @@ export function ConversationList() {
             .map((g) => ({ id: g.id, label: g.label }))}
           onAddToGroup={handleAddToGroup}
           currentGroupId={currentGroup?.id ?? null}
+          onRenameGroup={setRenamingGroupId}
           onRemoveFromGroup={handleRemoveFromGroup}
           onClose={() => setContextMenu(null)}
         />

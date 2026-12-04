@@ -199,31 +199,6 @@ export function SessionGroup({
       {/* Sessions */}
       {isExpanded && (
         <div className="pt-2">
-          {/* Global-pinned sessions (cross-group, top of workspace) */}
-          {pinnedItems.length > 0 && (
-            <>
-              {pinnedItems.map((session) => (
-                <SessionItem
-                  key={session.id}
-                  session={session}
-                  isSelected={selectedId === session.id}
-                  isRunning={runningSessions.has(session.id)}
-                  isPinned={true}
-                  isArchived={archivedSessions.has(session.id)}
-                  displayName={getDisplayName(session)}
-                  multiSelect={multiSelect}
-                  isChecked={selectedIds.has(session.id)}
-                  onSelect={onLoadSession}
-                  onContextMenu={onContextMenu}
-                  onRename={onRename}
-                  onToggleCheck={onToggleCheck}
-                  triggerRename={renamingSessionId === session.id}
-                  onRenameDone={onRenameDone}
-                />
-              ))}
-            </>
-          )}
-
           {/* Task groups — drag the six-dot handle to reorder (within workspace) */}
           <DndContext
             sensors={sensors}
@@ -263,12 +238,30 @@ export function SessionGroup({
             </SortableContext>
           </DndContext>
 
-          {/* Ungrouped — date-grouped sessions */}
-          {dateGroups.length > 0 && taskGroups.length > 0 && (
+          {taskGroups.length > 0 && (pinnedItems.length > 0 || dateGroups.length > 0) && (
             <div className="px-7 pt-1.5 pb-0.5 text-[10px] text-text-tertiary/80 select-none">
-              未归类
+              {t('conv.ungrouped')}
             </div>
           )}
+          {pinnedItems.map((session) => (
+            <SessionItem
+              key={session.id}
+              session={session}
+              isSelected={selectedId === session.id}
+              isRunning={runningSessions.has(session.id)}
+              isPinned={true}
+              isArchived={archivedSessions.has(session.id)}
+              displayName={getDisplayName(session)}
+              multiSelect={multiSelect}
+              isChecked={selectedIds.has(session.id)}
+              onSelect={onLoadSession}
+              onContextMenu={onContextMenu}
+              onRename={onRename}
+              onToggleCheck={onToggleCheck}
+              triggerRename={renamingSessionId === session.id}
+              onRenameDone={onRenameDone}
+            />
+          ))}
           {dateGroups.map(({ category, label: dateLabel, items }) => (
             <div key={category}>
               <div className="text-[11px] text-text-tertiary font-medium px-7 py-1 mt-1

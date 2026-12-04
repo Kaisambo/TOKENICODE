@@ -28,6 +28,7 @@ interface SessionContextMenuProps {
   onAddToGroup?: (session: SessionListItem, groupId: string) => void;
   /** Non-null when the session is currently in a group → enables "remove". */
   currentGroupId?: string | null;
+  onRenameGroup?: (groupId: string) => void;
   onRemoveFromGroup?: (session: SessionListItem) => void;
   onClose: () => void;
 }
@@ -67,6 +68,7 @@ export function SessionContextMenu({
   availableGroups,
   onAddToGroup,
   currentGroupId,
+  onRenameGroup,
   onRemoveFromGroup,
   onClose,
 }: SessionContextMenuProps) {
@@ -131,14 +133,14 @@ export function SessionContextMenu({
             <rect x="2.5" y="2.5" width="11" height="11" rx="3" />
             <path d="M8 5.5v5M5.5 8h5" />
           </svg>
-          创建任务组
+          {t('conv.createGroup')}
         </button>
       )}
 
       {availableGroups && availableGroups.length > 0 && onAddToGroup && (
         <>
           <div className="px-3 pt-1.5 pb-0.5 text-[10px] text-text-tertiary select-none">
-            加入任务组
+            {t('conv.addGroup')}
           </div>
           {availableGroups.map((g) => (
             <button
@@ -157,13 +159,19 @@ export function SessionContextMenu({
         </>
       )}
 
+      {currentGroupId && onRenameGroup && (
+        <button onClick={() => { onClose(); onRenameGroup(currentGroupId); }} className={itemCls}>
+          {t('conv.renameTaskGroup')}
+        </button>
+      )}
+
       {currentGroupId && onRemoveFromGroup && (
         <button onClick={() => { onClose(); onRemoveFromGroup(session); }} className={itemCls}>
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none"
             stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 8h10" />
           </svg>
-          移出任务组
+          {t('conv.removeGroup')}
         </button>
       )}
 
@@ -272,7 +280,7 @@ export function ProjectContextMenu({
             <rect x="2.5" y="2.5" width="11" height="11" rx="3" />
             <path d="M8 5.5v5M5.5 8h5" />
           </svg>
-          创建任务组
+          {t('conv.createGroup')}
         </button>
       )}
 
@@ -325,6 +333,7 @@ export function GroupContextMenu({
   onDelete,
   onClose,
 }: GroupContextMenuProps) {
+  const t = useT();
   const menuRef = useRef<HTMLDivElement>(null);
   const menuPos = useViewportClampedPosition(x, y, menuRef);
 
@@ -355,7 +364,7 @@ export function GroupContextMenu({
           stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
           <path d="M11.5 1.5l3 3L5 14H2v-3L11.5 1.5z" />
         </svg>
-        重命名任务组
+        {t('conv.renameTaskGroup')}
       </button>
 
       <div className="my-1 border-t border-border-subtle" />
@@ -369,7 +378,7 @@ export function GroupContextMenu({
           stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
           <path d="M2 4h12M5.333 4V2.667a1.333 1.333 0 011.334-1.334h2.666a1.333 1.333 0 011.334 1.334V4m2 0v9.333a1.333 1.333 0 01-1.334 1.334H4.667a1.333 1.333 0 01-1.334-1.334V4h9.334z" />
         </svg>
-        删除任务组
+        {t('conv.dissolveTaskGroup')}
       </button>
     </div>,
     document.body,
