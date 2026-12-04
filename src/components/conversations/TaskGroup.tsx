@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useT } from '../../lib/i18n';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { SessionListItem } from '../../lib/tauri-bridge';
@@ -59,6 +60,7 @@ export function TaskGroup({
   onRenameCancel,
   onNewSessionInGroup,
 }: TaskGroupProps) {
+  const t = useT();
   const [draft, setDraft] = useState(group.label);
   const inputRef = useRef<HTMLInputElement>(null);
   const pinnedSet = new Set(group.pinnedInGroup);
@@ -117,8 +119,8 @@ export function TaskGroup({
           className="flex-shrink-0 cursor-grab active:cursor-grabbing touch-none
             select-none text-text-tertiary/70 hover:text-text-tertiary
             transition-colors"
-          title="拖动调整组的顺序"
-          aria-label="拖动调整组的顺序"
+          title={t('conv.reorderGroup')}
+          aria-label={t('conv.reorderGroup')}
         >
           <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden>
             <circle cx="2" cy="2" r="1.3" />
@@ -163,8 +165,8 @@ export function TaskGroup({
           onClick={(e) => { e.stopPropagation(); onNewSessionInGroup(group.id); }}
           className="flex-shrink-0 p-0.5 flex items-center justify-center
             text-text-tertiary hover:text-accent transition-smooth"
-          title="在这个组里新建会话"
-          aria-label="在这个组里新建会话"
+          title={t('conv.newInGroup')}
+          aria-label={t('conv.newInGroup')}
         >
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none"
             stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
@@ -203,7 +205,7 @@ export function TaskGroup({
       {isExpanded && sessions.length === 0 && (
         <div className="px-3 py-2 text-[11px] text-text-tertiary/70 select-none
           border-t border-border-subtle/70">
-          空组 · 右键已有会话选「加入任务组」
+          {t('conv.emptyGroup')}
         </div>
       )}
     </div>

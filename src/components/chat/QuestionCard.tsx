@@ -357,8 +357,7 @@ export function QuestionCard({ message, floating }: Props) {
             {awaitingSdkPatch && showRetryHint && (
               <div className="mb-2 text-[11px] text-warning bg-warning/5 rounded-lg px-2.5 py-1.5
                 border border-warning/20">
-                {t('msg.questionAwaitingSync')
-                  ?? '权限同步超时：正在等待 CLI 发送 control_request。若长时间未恢复，请打断后重试。'}
+                {t('msg.questionAwaitingSync')}
               </div>
             )}
 

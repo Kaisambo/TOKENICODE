@@ -1,14 +1,17 @@
 import type { Locale } from '../stores/settingsStore';
 
+// Historical release notes can lack a translation; the modal falls back to English.
+type ReleaseCopy<T> = { en: T; zh?: T } & Partial<Record<Locale, T>>;
+
 export interface ChangelogCategory {
-  label: Record<Locale, string>;
-  items: Record<Locale, string[]>;
+  label: ReleaseCopy<string>;
+  items: ReleaseCopy<string[]>;
 }
 
 export interface ChangelogEntry {
   version: string;
   date: string;
-  highlights: Record<Locale, string[]>;
+  highlights: ReleaseCopy<string[]>;
   categories?: ChangelogCategory[];
 }
 

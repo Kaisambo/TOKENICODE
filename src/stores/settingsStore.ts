@@ -19,7 +19,7 @@ export type ModelId =
 export type SessionMode = 'code' | 'ask' | 'plan' | 'bypass';
 /** CLI permission mode for the SDK control protocol */
 export type CliPermissionMode = 'acceptEdits' | 'default' | 'plan' | 'bypassPermissions';
-export type Locale = 'zh' | 'en';
+export type Locale = 'ru' | 'en';
 
 /** Map frontend session mode to CLI permission mode */
 export function mapSessionModeToPermissionMode(mode: SessionMode): CliPermissionMode {
@@ -148,7 +148,7 @@ export const useSettingsStore = create<SettingsState>()(
       workingDirectory: '',
       selectedModel: 'claude-sonnet-4-6',
       sessionMode: 'bypass',
-      locale: 'zh',
+      locale: 'ru',
       fontSize: 18,
       sidebarWidth: 280,
       setupCompleted: false,
@@ -217,7 +217,7 @@ export const useSettingsStore = create<SettingsState>()(
         set(() => ({ locale })),
 
       toggleLocale: () =>
-        set((state) => ({ locale: state.locale === 'zh' ? 'en' : 'zh' })),
+        set((state) => ({ locale: state.locale === 'ru' ? 'en' : 'ru' })),
 
       setFontSize: (size) =>
         set(() => ({ fontSize: Math.max(10, Math.min(36, size)) })),
@@ -267,6 +267,10 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'tokenicode-settings',
       version: 8,
+      merge: (saved, current) => {
+        const settings = saved as Partial<typeof current> | undefined;
+        return { ...current, ...settings, locale: settings?.locale === 'en' ? 'en' : 'ru' };
+      },
       migrate: (persistedState: unknown, version: number) => {
         const persisted = persistedState as Record<string, unknown>;
         if (version === 0) {
