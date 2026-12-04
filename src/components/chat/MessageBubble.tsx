@@ -170,7 +170,7 @@ function UserMsg({ message }: Props) {
             className="block mt-1.5 text-xs text-white/60 hover:text-white/90
               transition-smooth"
           >
-            {expanded ? '▲ 收起' : '▼ 展开全部'}
+            {expanded ? `▲ ${t('msg.toolGroupCollapse')}` : `▼ ${t('msg.toolGroupExpand')}`}
           </button>
         )}
         {attachments && attachments.length > 0 && (

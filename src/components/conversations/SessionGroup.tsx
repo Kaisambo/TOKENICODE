@@ -266,7 +266,7 @@ export function SessionGroup({
           {/* Ungrouped — date-grouped sessions */}
           {dateGroups.length > 0 && taskGroups.length > 0 && (
             <div className="px-7 pt-1.5 pb-0.5 text-[10px] text-text-tertiary/80 select-none">
-              未归类
+              {t('conv.ungrouped')}
             </div>
           )}
           {dateGroups.map(({ category, label: dateLabel, items }) => (
