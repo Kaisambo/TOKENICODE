@@ -204,6 +204,27 @@ export interface UnifiedCommand {
 
 // --- Bridge ---
 
+const pendingGroupKey = 'tokenicode.groups.pending';
+let groupSaveQueue = Promise.resolve();
+function enqueueGroupSave(data: unknown[]): Promise<void> {
+  const snapshot = JSON.stringify(data);
+  // Journal synchronously so even closing the window during IPC keeps the edit.
+  try { localStorage.setItem(pendingGroupKey, snapshot); } catch { /* Native storage may still succeed. */ }
+  groupSaveQueue = groupSaveQueue.catch(() => {}).then(async () => {
+    try {
+      await invoke<void>('save_session_groups', { data });
+    } catch (error) {
+      console.warn('Native session group save failed; retaining profile journal.', error);
+      if (localStorage.getItem(pendingGroupKey) === null) throw error;
+      return;
+    }
+    try {
+      if (localStorage.getItem(pendingGroupKey) === snapshot) localStorage.removeItem(pendingGroupKey);
+    } catch { /* The native save succeeded. */ }
+  });
+  return groupSaveQueue;
+}
+
 export const bridge = {
   startSession: (params: StartSessionParams) =>
     invoke<SessionInfo>('start_claude_session', { params }),
@@ -442,11 +463,19 @@ export const bridge = {
     invoke<void>('save_archived_sessions', { data }).catch(() => {}),
 
   // Session groups (persisted to ~/.tokenicode/groups.json)
-  loadSessionGroups: () =>
-    invoke<unknown[]>('load_session_groups').catch(() => []),
+  loadSessionGroups: async () => {
+    // A denied native write leaves the latest ledger in this WebView profile.
+    try {
+      const pending = localStorage.getItem(pendingGroupKey);
+      if (pending !== null) {
+        const ledger: unknown = JSON.parse(pending);
+        if (Array.isArray(ledger)) return ledger;
+      }
+    } catch { /* Profile storage unavailable: read the native ledger. */ }
+    return invoke<unknown[]>('load_session_groups');
+  },
 
-  saveSessionGroups: (data: unknown[]) =>
-    invoke<void>('save_session_groups', { data }).catch(() => {}),
+  saveSessionGroups: (data: unknown[]) => enqueueGroupSave(data),
 
   // AI title generation (spawns separate CLI process, no channel interference)
   generateSessionTitle: (userMessage: string, assistantMessage: string, providerId?: string) =>

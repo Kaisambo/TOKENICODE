@@ -7863,8 +7863,11 @@ async fn save_custom_previews(data: Value) -> Result<(), String> {
 }
 
 fn tokenicode_data_path(filename: &str) -> Result<std::path::PathBuf, String> {
-    let home = dirs::home_dir().ok_or("Cannot find home dir")?;
-    let dir = home.join(".tokenicode");
+    // Native smoke tests must not write fixtures into the user's session ledger.
+    let dir = match std::env::var_os("TOKENICODE_DEV_SESSION_DATA_DIR") {
+        Some(dir) if cfg!(debug_assertions) && std::path::Path::new(&dir).is_absolute() => dir.into(),
+        _ => dirs::home_dir().ok_or("Cannot find home dir")?.join(".tokenicode"),
+    };
     if !dir.exists() {
         std::fs::create_dir_all(&dir)
             .map_err(|e| format!("Failed to create .tokenicode dir: {}", e))?;
