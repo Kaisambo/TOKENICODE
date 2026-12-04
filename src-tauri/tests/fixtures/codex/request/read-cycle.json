@@ -1,0 +1,26 @@
+{
+  "incoming": {
+    "model": "claude-opus-4",
+    "system": [{"type":"text","text":"A"},{"type":"image"},{"type":"text","text":"B"}],
+    "stream": false,
+    "messages": [
+      {"role":"assistant","content":[{"type":"tool_use","id":"call_1","name":"Read","input":{"z":2,"a":1}},{"type":"text","text":"Читаю"}]},
+      {"role":"user","content":[{"type":"tool_result","tool_use_id":"call_1","content":[{"type":"text","text":"x"},{"type":"text","text":"y"}]}]}
+    ],
+    "tools":[{"name":"Read"}],
+    "tool_choice":{"type":"any"}
+  },
+  "expected": {
+    "model":"gpt-6.2-astra",
+    "input":[
+      {"type":"message","role":"assistant","content":[{"type":"output_text","text":"Читаю"}]},
+      {"type":"function_call","name":"Read","arguments":"{\"z\":2,\"a\":1}","call_id":"call_1"},
+      {"type":"function_call_output","call_id":"call_1","output":"xy"}
+    ],
+    "max_output_tokens":4096,
+    "stream":true,
+    "instructions":"AB",
+    "tools":[{"type":"function","name":"Read","parameters":{"type":"object","properties":{}}}],
+    "tool_choice":"required"
+  }
+}
