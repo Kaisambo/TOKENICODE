@@ -342,6 +342,7 @@ export function GroupContextMenu({
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) onClose();
     };
     const handleKey = (e: KeyboardEvent) => {
+  const t = useT();
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('mousedown', handler);

@@ -132,9 +132,12 @@ pub fn build_log_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
         LevelFilter::Info
     };
 
-    let mut targets = vec![Target::new(TargetKind::LogDir {
-        file_name: Some(LOG_FILE_STEM.to_string()),
-    })];
+    let file_name = Some(LOG_FILE_STEM.to_string());
+    let target = match std::env::var_os("TOKENICODE_DEV_LOG_DIR") {
+        Some(dir) if cfg!(debug_assertions) => TargetKind::Folder { path: dir.into(), file_name },
+        _ => TargetKind::LogDir { file_name },
+    };
+    let mut targets = vec![Target::new(target)];
     if cfg!(debug_assertions) {
         // `pnpm tauri dev` 下仍能在终端看到，和以前 eprintln 的体验一致。
         targets.push(Target::new(TargetKind::Stderr));
