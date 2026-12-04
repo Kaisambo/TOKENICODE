@@ -1,4 +1,5 @@
 pub mod models;
+pub mod oauth;
 pub mod sse;
 pub mod token_store;
 pub mod translate_stream;
