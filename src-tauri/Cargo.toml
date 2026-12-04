@@ -42,6 +42,21 @@ log = "0.4"
 regex = "1"
 chrono = "0.4"
 
+# MSVC can fail with D8050 while emitting CodeView records (-Z7) for
+# ring's C sources. Keep debug symbols for the application itself.
+[profile.dev.package.ring]
+debug = false
+
+[profile.dev.package.zstd-sys]
+debug = false
+
+[profile.dev.package.bzip2-sys]
+debug = false
+
+[profile.dev.package.lzma-sys]
+debug = false
+
+[dev-dependencies]
 # Same-directory temporary files for atomic OAuth token replacement.
 tempfile = "3"
 
