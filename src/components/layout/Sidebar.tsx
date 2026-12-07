@@ -3,6 +3,7 @@ import { useChatStore } from '../../stores/chatStore';
 import { useSessionStore } from '../../stores/sessionStore';
 import { ConversationList } from '../conversations/ConversationList';
 import { useT } from '../../lib/i18n';
+import { LimitBadge } from './LimitBadge';
 import { useAgentStore } from '../../stores/agentStore';
 import { IS_ALPHA } from '../../lib/edition';
 
@@ -94,6 +95,7 @@ export function Sidebar() {
 
       {/* Footer */}
       <div className="pt-3 mt-3 border-t border-border-subtle px-3">
+        <LimitBadge />
         <button onClick={toggleSettings}
           {...(import.meta.env.DEV && { 'data-testid': 'settings-button' })}
           className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl

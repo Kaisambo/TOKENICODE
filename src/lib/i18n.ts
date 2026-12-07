@@ -31,6 +31,11 @@ const messages: Record<Locale, Record<string, string>> = {
     'sidebar.darkMode': "Тёмная тема",
     'sidebar.systemMode': "Как в системе",
 
+    // Codex limit badge
+    'limit.resetsIn': 'сброс через',
+    'limit.hours': 'ч',
+    'limit.minutes': 'м',
+
     // ChatPanel
     'chat.showSidebar': "Показать боковую панель",
     'chat.running': "Выполняется",
@@ -799,6 +804,11 @@ const messages: Record<Locale, Record<string, string>> = {
     'sidebar.lightMode': 'Light Mode',
     'sidebar.darkMode': 'Dark Mode',
     'sidebar.systemMode': 'System',
+
+    // Codex limit badge
+    'limit.resetsIn': 'resets in',
+    'limit.hours': 'h',
+    'limit.minutes': 'm',
 
     // ChatPanel
     'chat.showSidebar': 'Show sidebar',
