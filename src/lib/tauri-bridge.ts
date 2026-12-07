@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
+import type { LimitInfo } from './codex-limit';
 
 // --- Types ---
 
@@ -516,6 +517,10 @@ export const bridge = {
 
   saveSessionGroups: (data: unknown[]) => enqueueGroupSave(data),
 
+  // Codex account-quota snapshot (cached to ~/.tokenicode/limit.json)
+  getCodexLimit: () =>
+    invoke<LimitInfo | null>('get_codex_limit').catch(() => null),
+
   // AI title generation (spawns separate CLI process, no channel interference)
   generateSessionTitle: (userMessage: string, assistantMessage: string, providerId?: string) =>
     invoke<string | null>('generate_session_title', { userMessage, assistantMessage, providerId: providerId || null }),
@@ -726,4 +731,11 @@ export function onFileChange(
     'fs:change',
     (event) => callback(event.payload),
   );
+}
+
+/** Listen for Codex account-quota snapshots emitted by the relay forwarder. */
+export function onCodexLimit(
+  callback: (info: LimitInfo) => void,
+): Promise<UnlistenFn> {
+  return listen<LimitInfo>('codex:limit', (event) => callback(event.payload));
 }
