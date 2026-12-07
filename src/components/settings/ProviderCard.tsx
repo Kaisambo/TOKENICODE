@@ -81,8 +81,8 @@ export function ProviderCard({
         </div>
       </div>
 
-      {/* Test button — same style as form test button */}
-      <button
+      {/* OAuth profiles use the device flow in settings instead. */}
+      {provider.auth !== 'oauth' && <button
         onClick={(e) => { e.stopPropagation(); onTest(); }}
         disabled={testStatus === 'testing'}
         className={`shrink-0 px-2 py-1 rounded-md text-[11px] font-medium transition-smooth
@@ -116,7 +116,7 @@ export function ProviderCard({
         ) : (
           t('provider.testConnection')
         )}
-      </button>
+      </button>}
 
       {/* Action buttons — hover to reveal */}
       <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-smooth shrink-0">

@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useProviderStore, type ApiProvider, type ModelMapping } from '../../stores/providerStore';
 import { bridge, type ConnectionTestResult } from '../../lib/tauri-bridge';
 import { useT } from '../../lib/i18n';
+import { CodexLogin } from './CodexLogin';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { PROVIDER_PRESETS } from '../../lib/provider-presets';
 
@@ -45,7 +46,11 @@ interface ProviderFormProps {
   onTestStatusChange?: (status: TestStatus) => void;
 }
 
-export function ProviderForm({ provider, onClose, onDelete, autoTest, onTestStatusChange }: ProviderFormProps) {
+export function ProviderForm(props: ProviderFormProps) {
+  return props.provider.auth === 'oauth' ? <CodexLogin onClose={props.onClose} onDelete={props.onDelete} /> : <KeyProviderForm {...props} />;
+}
+
+function KeyProviderForm({ provider, onClose, onDelete, autoTest, onTestStatusChange }: ProviderFormProps) {
   const t = useT();
   const updateProvider = useProviderStore((s) => s.updateProvider);
 

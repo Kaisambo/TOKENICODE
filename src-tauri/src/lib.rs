@@ -737,6 +737,8 @@ struct ModelMapping {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ApiProvider {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    auth: Option<String>,
     id: String,
     name: String,
     base_url: String,
@@ -1070,8 +1072,46 @@ async fn test_provider_connection(
 /// partial messages. Keep risky native-only env vars native-only, but default
 /// Anthropic-format API providers to the same partial-message stream path as
 /// native Claude. Providers can opt out with TOKENICODE_INCLUDE_PARTIAL_MESSAGES=false.
-fn resolve_provider_env(provider_id: Option<&str>) -> Result<ProviderEnvResolution, String> {
-    let Some(pid) = provider_id else {
+fn codex_runtime() -> Result<&'static (std::sync::Arc<codex::oauth::OAuth>, codex::relay::CodexBridge), String> {
+    type Runtime = (std::sync::Arc<codex::oauth::OAuth>, codex::relay::CodexBridge);
+    static RUNTIME: std::sync::OnceLock<Result<Runtime, String>> = std::sync::OnceLock::new();
+    RUNTIME.get_or_init(|| {
+        let path = dirs::home_dir().ok_or("codex_home_unavailable")?.join(".tokenicode/codex-auth.json");
+        let oauth = codex::oauth::OAuth::new(codex::token_store::TokenStore::new(path))?;
+        let bridge = codex::relay::CodexBridge::new(oauth.clone())?;
+        Ok((oauth, bridge))
+    }).as_ref().map_err(Clone::clone)
+}
+#[tauri::command]
+async fn codex_start_login() -> Result<codex::oauth::Login, String> { codex_runtime()?.0.start_login().await.map_err(str::to_owned) }
+#[tauri::command]
+async fn codex_auth_status() -> Result<codex::oauth::Status, String> { Ok(codex_runtime()?.0.status().await) }
+async fn prepare_provider(pid: Option<&str>) -> Result<(ProviderEnvResolution, Option<codex::relay::RouteLease>), String> {
+    let provider = match pid {
+        None => None,
+        Some(id) => Some(load_providers()?.providers.into_iter().find(|p| p.id == id).ok_or_else(|| format!("Provider '{}' not found", id))?),
+    };
+    let mut resolved = resolve_provider_env(provider.as_ref())?;
+    if let Some(profile) = provider {
+        if profile.auth.as_deref() == Some("oauth") {
+            let id = &profile.id;
+            let lease = codex_runtime()?.1.acquire(id, None).await?;
+            let (env, remove, _, caps) = &mut resolved;
+            env.retain(|k,_| !["ANTHROPIC_AUTH_TOKEN","CLAUDE_CODE_OAUTH_TOKEN","ANTHROPIC_API_KEY","ANTHROPIC_BASE_URL"].iter().any(|s| k.eq_ignore_ascii_case(s)));
+            remove.retain(|k| !["ANTHROPIC_API_KEY","ANTHROPIC_BASE_URL","NO_PROXY"].iter().any(|s| k.eq_ignore_ascii_case(s)));
+            env.insert("ANTHROPIC_BASE_URL".into(), lease.base_url().into());
+            env.insert("ANTHROPIC_API_KEY".into(), lease.key().into());
+            let mut bypass = vec!["127.0.0.1".to_owned(), "localhost".into()];
+            for k in ["no_proxy", "NO_PROXY"] { if let Some(v) = env.get(k).cloned().or_else(|| std::env::var(k).ok()) { if !v.is_empty() { bypass.push(v); } } }
+            for k in ["no_proxy", "NO_PROXY"] { env.insert(k.into(), bypass.join(",")); }
+            caps.supports_partial_messages = true; caps.supports_thinking_effort = false;
+            return Ok((resolved, Some(lease)));
+        }
+    }
+    Ok((resolved,None))
+}
+fn resolve_provider_env(provider: Option<&ApiProvider>) -> Result<ProviderEnvResolution, String> {
+    let Some(provider) = provider else {
         // No provider → assume native Anthropic (Claude Desktop / CCswitch).
         return Ok((
             HashMap::new(),
@@ -1080,13 +1120,6 @@ fn resolve_provider_env(provider_id: Option<&str>) -> Result<ProviderEnvResoluti
             ProviderRuntimeCapabilities::native_anthropic(),
         ));
     };
-
-    let providers_file = load_providers()?;
-    let provider = providers_file
-        .providers
-        .iter()
-        .find(|p| p.id == pid)
-        .ok_or_else(|| format!("Provider '{}' not found", pid))?;
 
     let mut env = HashMap::new();
 
@@ -1142,7 +1175,7 @@ fn resolve_provider_env(provider_id: Option<&str>) -> Result<ProviderEnvResoluti
     // will return 400 errors if these flags are present.
     // Only keep betas enabled when the base URL is explicitly Anthropic's native API.
     let base_lower = provider.base_url.to_lowercase();
-    let is_native_anthropic = base_lower.is_empty() || base_lower.contains("api.anthropic.com");
+    let is_native_anthropic = provider.auth.as_deref() != Some("oauth") && (base_lower.is_empty() || base_lower.contains("api.anthropic.com"));
     let provider_capabilities = resolve_provider_capabilities(provider, is_native_anthropic);
     if !is_native_anthropic {
         env.entry("CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS".to_string())
@@ -1276,6 +1309,7 @@ mod provider_capability_tests {
         extra_env: Option<HashMap<String, String>>,
     ) -> ApiProvider {
         ApiProvider {
+            auth: None,
             id: "p1".to_string(),
             name: "Provider".to_string(),
             base_url: base_url.to_string(),
@@ -1809,8 +1843,8 @@ async fn start_claude_session(
     // partial-message streaming support. Some Anthropic-compatible providers
     // support partial text/thinking deltas even though they are not the native
     // api.anthropic.com endpoint.
-    let (mut resolved_env, inherited_keys_to_remove, provider_extra_args, provider_caps) =
-        resolve_provider_env(params.provider_id.as_deref())?;
+    let ((mut resolved_env, inherited_keys_to_remove, provider_extra_args, provider_caps), codex_lease) =
+        prepare_provider(params.provider_id.as_deref()).await?;
 
     // Append provider-specific CLI args (e.g. --setting-sources project,local)
     args.extend(provider_extra_args);
@@ -2155,6 +2189,7 @@ async fn start_claude_session(
     {
         let waiter_sid = sid.clone();
         tokio::spawn(async move {
+            let _route_lease = codex_lease;
             let mut child = child;
             tokio::select! {
                 status = child.wait() => {
@@ -7996,8 +8031,8 @@ async fn generate_session_title(
     );
 
     // Resolve model and env vars for provider
+    let ((env, keys, _, _), _route_lease) = prepare_provider(provider_id.as_deref()).await?;
     let (provider_env, provider_keys_to_remove, model_name) = if let Some(ref pid) = provider_id {
-        let (env, keys, _args, _caps) = resolve_provider_env(Some(pid))?;
         // Find haiku tier mapping from provider
         let providers_file = load_providers()?;
         let provider = providers_file.providers.iter().find(|p| p.id == *pid);
@@ -8397,6 +8432,8 @@ pub fn run() {
             load_session_groups,
             save_session_groups,
             generate_session_title,
+            codex_start_login,
+            codex_auth_status,
             load_providers,
             save_providers,
             test_provider_connection,

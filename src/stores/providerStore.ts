@@ -12,6 +12,7 @@ export interface ApiProvider {
   name: string;
   baseUrl: string;
   apiFormat: 'anthropic' | 'openai';
+  auth?: 'oauth';
   apiKey?: string;
   modelMappings: ModelMapping[];
   extra_env?: Record<string, string>;

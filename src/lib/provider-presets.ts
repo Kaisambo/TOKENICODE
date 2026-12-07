@@ -3,6 +3,7 @@ export interface PresetProvider {
   name: string;
   baseUrl: string;
   apiFormat: 'anthropic' | 'openai';
+  auth?: 'oauth';
   extra_env: Record<string, string>;
   /** URL to the provider's API key management page */
   keyUrl?: string;
@@ -19,6 +20,7 @@ export interface PresetProvider {
 }
 
 export const PROVIDER_PRESETS: PresetProvider[] = [
+  { id: 'codex', name: 'ChatGPT Codex', baseUrl: '', apiFormat: 'anthropic', auth: 'oauth', extra_env: {} },
   {
     id: 'anthropic',
     name: 'Anthropic (官方)',

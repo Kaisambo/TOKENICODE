@@ -46,6 +46,7 @@ export function ProviderManager({ alwaysExpanded = false }: { alwaysExpanded?: b
       name: existingCount > 0 ? `${preset.name} (${existingCount + 1})` : preset.name,
       baseUrl: preset.baseUrl,
       apiFormat: preset.apiFormat,
+      auth: preset.auth,
       modelMappings: [
         { tier: 'opus', providerModel: preset.defaultModels?.opus || preset.defaultModel || 'claude-opus-4-8' },
         { tier: 'sonnet', providerModel: preset.defaultModels?.sonnet || preset.defaultModel || 'claude-sonnet-4-6' },

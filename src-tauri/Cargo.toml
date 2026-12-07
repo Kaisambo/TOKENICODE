@@ -30,6 +30,8 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 reqwest = { version = "0.12", features = ["stream", "json", "multipart"] }
 futures-util = "0.3"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+async-stream = "0.3"
 rand = "0.8"
 trash = "5"
 flate2 = "1"
@@ -68,3 +70,17 @@ libc = "0.2"
 [target.'cfg(target_os = "macos")'.dependencies]
 cocoa = "0.26"
 objc = "0.2"
+
+# MSVC can fail with D8050 while emitting CodeView records (-Z7) for
+# ring's C sources. Keep debug symbols for the application itself.
+[profile.dev.package.ring]
+debug = false
+
+[profile.dev.package.zstd-sys]
+debug = false
+
+[profile.dev.package.bzip2-sys]
+debug = false
+
+[profile.dev.package.lzma-sys]
+debug = false
