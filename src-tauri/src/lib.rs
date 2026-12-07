@@ -1653,6 +1653,14 @@ fn build_mcp_scratch_config(stdin_id: &str) -> Option<std::path::PathBuf> {
         }
     }
 
+    // Re-add MCP servers declared by enabled plugins. `--strict-mcp-config`
+    // strips plugin MCP servers, so they must be folded back in here.
+    if let serde_json::Value::Object(map) = &mut servers {
+        for (name, value) in collect_plugin_mcp_servers(&home) {
+            map.insert(name, value);
+        }
+    }
+
     // No servers → skip --mcp-config entirely (CLI starts faster).
     match &servers {
         serde_json::Value::Object(m) if m.is_empty() => return None,
@@ -1671,6 +1679,66 @@ fn build_mcp_scratch_config(stdin_id: &str) -> Option<std::path::PathBuf> {
     let payload = serde_json::json!({ "mcpServers": servers });
     std::fs::write(&path, serde_json::to_string_pretty(&payload).ok()?).ok()?;
     Some(path)
+}
+
+/// Collect MCP servers declared by enabled plugins: `~/.claude/settings.json`
+/// → `enabledPlugins` → each plugin's `.mcp.json`. `--strict-mcp-config` strips
+/// plugin MCP servers, so they are re-added to the per-session config here.
+fn collect_plugin_mcp_servers(home: &std::path::Path) -> serde_json::Map<String, serde_json::Value> {
+    let mut merged = serde_json::Map::new();
+    let settings_path = home.join(".claude").join("settings.json");
+    let Ok(raw) = std::fs::read_to_string(&settings_path) else { return merged; };
+    let Ok(settings) = serde_json::from_str::<serde_json::Value>(&raw) else { return merged; };
+    let Some(enabled) = settings.get("enabledPlugins").and_then(|v| v.as_object()) else { return merged; };
+
+    for key in enabled.keys() {
+        // key is "plugin-name@marketplace"
+        let (plugin, marketplace) = match key.rsplit_once('@') {
+            Some((p, m)) if !m.is_empty() => (p, m),
+            _ => (key.as_str(), ""),
+        };
+        let base = home.join(".claude/plugins/cache").join(marketplace).join(plugin);
+        let Ok(entries) = std::fs::read_dir(&base) else { continue; };
+        let mut versions: Vec<_> = entries
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().is_dir())
+            .collect();
+        versions.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
+        let Some(dir) = versions.first() else { continue; };
+        let mcp_file = dir.path().join(".mcp.json");
+        let Ok(mcp_raw) = std::fs::read_to_string(&mcp_file) else { continue; };
+        let Ok(mcp) = serde_json::from_str::<serde_json::Value>(&mcp_raw) else { continue; };
+        let Some(servers) = mcp.get("mcpServers").and_then(|v| v.as_object()) else { continue; };
+        let plugin_root = dir.path().to_string_lossy().into_owned();
+        for (name, value) in servers {
+            merged.insert(name.clone(), expand_mcp_vars(value.clone(), &plugin_root));
+        }
+    }
+    merged
+}
+
+/// Recursively expand `${CLAUDE_PLUGIN_ROOT}` → the plugin directory, and
+/// `${user_config.*}` → "" (the CLI passes plugin user-config as empty; the
+/// plugin launcher falls back to the OS credential store / env var).
+fn expand_mcp_vars(value: serde_json::Value, plugin_root: &str) -> serde_json::Value {
+    match value {
+        serde_json::Value::String(s) => {
+            let mut out = s.replace("${CLAUDE_PLUGIN_ROOT}", plugin_root);
+            while let Some(start) = out.find("${user_config.") {
+                let rest = &out[start + "${user_config.".len()..];
+                let Some(end) = rest.find('}') else { break; };
+                out.replace_range(start..start + "${user_config.".len() + end + 1, "");
+            }
+            serde_json::Value::String(out)
+        }
+        serde_json::Value::Array(items) => serde_json::Value::Array(
+            items.into_iter().map(|v| expand_mcp_vars(v, plugin_root)).collect(),
+        ),
+        serde_json::Value::Object(map) => serde_json::Value::Object(
+            map.into_iter().map(|(k, v)| (k, expand_mcp_vars(v, plugin_root))).collect(),
+        ),
+        other => other,
+    }
 }
 
 fn safe_stdin_for_path(id: &str) -> String {
