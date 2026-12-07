@@ -1812,30 +1812,7 @@ async fn start_claude_session(
         "--verbose".to_string(),
         "--include-partial-messages".to_string(),
         "--replay-user-messages".to_string(),
-        // Skip global MCP servers from ~/.claude.json to avoid slow cold start.
-        // MCP servers (chrome-devtools, codex, gemini, pencil etc.) add 20-30s startup
-        // overhead as each must initialize before the CLI accepts input.
-        // Phase 4 §5.4 (S10): pair with a per-session scratch config so the
-        // user's configured servers remain available (see below).
-        "--strict-mcp-config".to_string(),
     ];
-
-    // Phase 4 §5.4 (S10): build a per-session MCP scratch config file.
-    // The CLI is spawned with --strict-mcp-config to exclude global MCP
-    // servers from ~/.claude.json (they'd slow cold start by 20-30 seconds).
-    // BUT users also need their explicitly-configured MCP servers available
-    // inside the session. Solution: write the mcpServers block from
-    // ~/.claude.json into a scratch file at ~/.tokenicode/mcp-session-<id>.json
-    // and pass it via --mcp-config. Cleaned up on process exit.
-    let mcp_scratch_path = build_mcp_scratch_config(&session_id);
-    if let Some(ref scratch) = mcp_scratch_path {
-        args.push("--mcp-config".to_string());
-        args.push(scratch.to_string_lossy().to_string());
-        log::debug!(
-            "[TOKENICODE] MCP scratch config for {}: {:?}",
-            session_id, scratch
-        );
-    }
 
     // Model switch: strip thinking blocks from the session JSONL before resuming.
     // When switching models, the old model's cryptographic thinking signatures in the
