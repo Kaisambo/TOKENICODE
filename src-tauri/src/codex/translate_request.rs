@@ -80,6 +80,20 @@ fn translate_message(message: &Value, input: &mut Vec<Value>) {
     }
 }
 
+/// OpenAI strict mode turns every schema property into a required field. The
+/// Agent tool's `isolation` is optional in Claude Code and offers only
+/// `worktree`/`remote`; a local non-git project can use neither. Drop the
+/// property so the model omits it and Claude Code applies its default.
+fn drop_optional_isolation(name: &str, parameters: &mut Value) {
+    if name != "Agent" { return; }
+    if let Some(props) = parameters.get_mut("properties").and_then(Value::as_object_mut) {
+        props.remove("isolation");
+    }
+    if let Some(req) = parameters.get_mut("required").and_then(Value::as_array_mut) {
+        req.retain(|v| v.as_str() != Some("isolation"));
+    }
+}
+
 pub fn translate(body: &Value, model: &str) -> Result<Value, &'static str> {
     if !body.is_object() && !body.is_array() { return Err("bad_request"); }
     let mut input = Vec::new();
@@ -94,7 +108,8 @@ pub fn translate(body: &Value, model: &str) -> Result<Value, &'static str> {
     for t in items(&body["tools"]) {
         let Some(name) = t["name"].as_str() else { continue };
         let schema = &t["input_schema"];
-        let parameters = if schema.is_object() || schema.is_array() { strip_descriptions(schema) } else { json!({"type":"object","properties":{}}) };
+        let mut parameters = if schema.is_object() || schema.is_array() { strip_descriptions(schema) } else { json!({"type":"object","properties":{}}) };
+        drop_optional_isolation(name, &mut parameters);
         let mut tool = json!({"type":"function","name":name,"parameters":parameters});
         if let Some(d) = t["description"].as_str() { tool["description"] = truncate(d, 400).into(); }
         if name.starts_with("mcp__") { mcp.push(tool) } else { builtin.push(tool) }
@@ -152,5 +167,48 @@ mod tests {
         let out = strip_descriptions(&schema);
         assert!(out.get("description").is_none());
         assert_eq!(out["properties"]["prompt"]["type"], "string");
+    }
+
+    #[test]
+    fn drops_agent_isolation_from_the_schema() {
+        let body = json!({
+            "messages": [],
+            "max_tokens": 10,
+            "tools": [{
+                "name": "Agent",
+                "description": "dispatch",
+                "input_schema": {
+                    "type": "object",
+                    "properties": {
+                        "description": { "type": "string" },
+                        "prompt": { "type": "string" },
+                        "isolation": { "type": "string", "enum": ["worktree", "remote"] }
+                    },
+                    "required": ["description", "prompt", "isolation"]
+                }
+            }]
+        });
+        let out = translate(&body, "m").expect("translate");
+        let params = &out["tools"][0]["parameters"];
+        assert!(params["properties"].get("isolation").is_none());
+        assert_eq!(params["required"], json!(["description", "prompt"]));
+    }
+
+    #[test]
+    fn leaves_other_tools_unchanged() {
+        let body = json!({
+            "messages": [],
+            "max_tokens": 10,
+            "tools": [{
+                "name": "Other",
+                "input_schema": {
+                    "type": "object",
+                    "properties": { "isolation": { "type": "string" } },
+                    "required": ["isolation"]
+                }
+            }]
+        });
+        let out = translate(&body, "m").expect("translate");
+        assert!(out["tools"][0]["parameters"]["properties"].get("isolation").is_some());
     }
 }
