@@ -19,21 +19,27 @@ fn truncate(s: &str, max: usize) -> String {
     out
 }
 
-/// Drop nested `description` keys from a JSON-schema. Property descriptions are the
-/// second-largest source of tool bloat (after top-level descriptions); the model can
+/// Drop nested `description` annotations from a JSON-schema. Property descriptions are
+/// the second-largest source of tool bloat (after top-level descriptions); the model can
 /// infer argument meaning from names, types, enums and `required`, so removing them is
-/// a safe size win that keeps every tool callable.
+/// a safe size win. A parameter can itself be named `description` (the Agent tool has
+/// one), so keys inside a `properties` map are parameter names and must survive; only
+/// their inner annotations are removed.
 fn strip_descriptions(value: &Value) -> Value {
+    strip_descriptions_in(value, false)
+}
+
+fn strip_descriptions_in(value: &Value, inside_properties: bool) -> Value {
     match value {
         Value::Object(map) => {
             let mut out = serde_json::Map::new();
             for (k, v) in map {
-                if k == "description" { continue; }
-                out.insert(k.clone(), strip_descriptions(v));
+                if k == "description" && !inside_properties { continue; }
+                out.insert(k.clone(), strip_descriptions_in(v, k == "properties"));
             }
             Value::Object(out)
         }
-        Value::Array(arr) => Value::Array(arr.iter().map(strip_descriptions).collect()),
+        Value::Array(arr) => Value::Array(arr.iter().map(|v| strip_descriptions_in(v, false)).collect()),
         other => other.clone(),
     }
 }
@@ -113,4 +119,38 @@ pub fn translate(body: &Value, model: &str) -> Result<Value, &'static str> {
         _ => (),
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_a_parameter_named_description() {
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "description": { "type": "string", "description": "A short label" },
+                "prompt": { "type": "string", "description": "The task" }
+            },
+            "required": ["description", "prompt"]
+        });
+        let out = strip_descriptions(&schema);
+        assert_eq!(out["properties"]["description"]["type"], "string");
+        assert!(out["properties"]["description"].get("description").is_none());
+        assert!(out["properties"]["prompt"].get("description").is_none());
+        assert_eq!(out["required"], json!(["description", "prompt"]));
+    }
+
+    #[test]
+    fn removes_schema_level_description() {
+        let schema = json!({
+            "type": "object",
+            "description": "Top level",
+            "properties": { "prompt": { "type": "string" } }
+        });
+        let out = strip_descriptions(&schema);
+        assert!(out.get("description").is_none());
+        assert_eq!(out["properties"]["prompt"]["type"], "string");
+    }
 }
