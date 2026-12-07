@@ -1086,6 +1086,13 @@ fn codex_runtime() -> Result<&'static (std::sync::Arc<codex::oauth::OAuth>, code
 async fn codex_start_login() -> Result<codex::oauth::Login, String> { codex_runtime()?.0.start_login().await.map_err(str::to_owned) }
 #[tauri::command]
 async fn codex_auth_status() -> Result<codex::oauth::Status, String> { Ok(codex_runtime()?.0.status().await) }
+#[tauri::command]
+async fn get_codex_limit() -> Result<Option<codex::limits::LimitInfo>, String> {
+    let path = tokenicode_data_path("limit.json")?;
+    if !path.exists() { return Ok(None); }
+    let content = std::fs::read_to_string(&path).map_err(|e| format!("Failed to read codex limit: {}", e))?;
+    Ok(serde_json::from_str::<codex::limits::LimitInfo>(&content).ok())
+}
 async fn prepare_provider(pid: Option<&str>) -> Result<(ProviderEnvResolution, Option<codex::relay::RouteLease>), String> {
     let provider = match pid {
         None => None,
@@ -8581,6 +8588,23 @@ pub fn run() {
                 log::info!("[TOKENICODE] Test harness registered on /tmp/tokenicode-test.sock");
             }
 
+            // Forward Codex account-quota snapshots from the relay to the UI and
+            // persist the latest to ~/.tokenicode/limit.json (best-effort).
+            if let Ok(runtime) = codex_runtime() {
+                let handle = app.handle().clone();
+                let mut rx = runtime.1.subscribe();
+                tauri::async_runtime::spawn(async move {
+                    while let Ok(info) = rx.recv().await {
+                        let _ = emit_to_frontend(&handle, "codex:limit", &info);
+                        if let Ok(json) = serde_json::to_string(&info) {
+                            if let Ok(path) = tokenicode_data_path("limit.json") {
+                                let _ = std::fs::write(path, json);
+                            }
+                        }
+                    }
+                });
+            }
+
             #[cfg(not(desktop))]
             let _ = app;
 
@@ -8663,6 +8687,7 @@ pub fn run() {
             generate_session_title,
             codex_start_login,
             codex_auth_status,
+            get_codex_limit,
             load_providers,
             save_providers,
             test_provider_connection,
