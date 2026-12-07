@@ -1,3 +1,4 @@
+use super::limits;
 use super::oauth::OAuth;
 use reqwest::{Client, Response};
 use serde_json::Value;
@@ -12,7 +13,7 @@ pub(super) fn client() -> Result<Client, &'static str> {
         .build().map_err(|_| "codex_client_error")
 }
 
-pub(super) async fn send(client: &Client, endpoint: &str, auth: &OAuth, mut body: Value) -> Result<Response, &'static str> {
+pub(super) async fn send(client: &Client, endpoint: &str, auth: &OAuth, mut body: Value) -> Result<(Response, Option<limits::LimitInfo>), &'static str> {
     let credentials = auth.upstream_credentials().await?;
     body["stream"] = true.into();
     body["store"] = false.into();
@@ -27,6 +28,7 @@ pub(super) async fn send(client: &Client, endpoint: &str, auth: &OAuth, mut body
         let k = k.as_str();
         if k.starts_with("x-codex") || k == "content-type" { log::info!("[relay] header {}: {:?}", k, v); }
     }
+    let limit = limits::parse(response.headers());
     if !response.status().is_success() { return Err("codex_upstream_error"); }
-    Ok(response)
+    Ok((response, limit))
 }

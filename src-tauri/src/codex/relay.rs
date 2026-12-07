@@ -1,17 +1,17 @@
-use super::{models, oauth::OAuth, sse, translate_request, translate_stream::{Projection, FullResponse}, upstream};
+use super::{limits::LimitInfo, models, oauth::OAuth, sse, translate_request, translate_stream::{Projection, FullResponse}, upstream};
 use axum::{body::{Body, Bytes, to_bytes}, extract::{ConnectInfo, State, Request}, http::{Method, StatusCode}, response::{IntoResponse, Response}, Router};
 use futures_util::{StreamExt, pin_mut};
 use rand::RngCore;
 use serde_json::Value;
 use std::{collections::HashMap, net::SocketAddr, sync::{Arc, Mutex}};
-use tokio::{net::TcpListener, sync::OnceCell, task::JoinHandle};
+use tokio::{net::TcpListener, sync::{broadcast, OnceCell}, task::JoinHandle};
 
 type Routes = Arc<Mutex<HashMap<String, Option<String>>>>;
 #[derive(Clone)]
-struct Transport { oauth: Arc<OAuth>, http: reqwest::Client, routes: Routes, endpoint: Arc<str> }
+struct Transport { oauth: Arc<OAuth>, http: reqwest::Client, routes: Routes, endpoint: Arc<str>, limit_tx: broadcast::Sender<LimitInfo> }
 struct Listener { url: String, task: JoinHandle<()> }
 impl Drop for Listener { fn drop(&mut self) { self.task.abort(); } }
-pub struct CodexBridge { transport: Transport, listener: OnceCell<Listener> }
+pub struct CodexBridge { transport: Transport, listener: OnceCell<Listener>, limit_tx: broadcast::Sender<LimitInfo> }
 pub struct RouteLease { routes: Routes, key: String, url: String }
 impl RouteLease {
     pub fn base_url(&self) -> &str { &self.url }
@@ -20,8 +20,14 @@ impl RouteLease {
 impl Drop for RouteLease { fn drop(&mut self) { self.routes.lock().unwrap().remove(&self.key); } }
 impl CodexBridge {
     pub fn new(oauth: Arc<OAuth>) -> Result<Self, &'static str> {
-        Ok(Self { transport: Transport { oauth, http: upstream::client()?, routes: Default::default(), endpoint: upstream::ENDPOINT.into() }, listener: OnceCell::new() })
+        let (limit_tx, _) = broadcast::channel(8);
+        Ok(Self {
+            transport: Transport { oauth, http: upstream::client()?, routes: Default::default(), endpoint: upstream::ENDPOINT.into(), limit_tx: limit_tx.clone() },
+            listener: OnceCell::new(),
+            limit_tx,
+        })
     }
+    pub fn subscribe(&self) -> broadcast::Receiver<LimitInfo> { self.limit_tx.subscribe() }
     pub async fn acquire(&self, _profile_id: &str, model_override: Option<&str>) -> Result<RouteLease, &'static str> {
         let server = self.listener.get_or_try_init(|| async {
             let socket = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?;
@@ -53,7 +59,8 @@ async fn handle(State(t): State<Transport>, ConnectInfo(peer): ConnectInfo<Socke
         let _ = std::fs::write(format!("{dir}/.tokenicode/last-request.json"), &bytes);
     }
     let events = async_stream::try_stream! {
-        let response = upstream::send(&t.http, &t.endpoint, &t.oauth, translated).await.map_err(std::io::Error::other)?;
+        let (response, limit) = upstream::send(&t.http, &t.endpoint, &t.oauth, translated).await.map_err(std::io::Error::other)?;
+        if let Some(info) = limit { let _ = t.limit_tx.send(info); }
         let mut chunks = response.bytes_stream();
         let mut decoder = sse::Decoder::default(); let mut projection = Projection::new(model);
         let mut raw: Vec<u8> = Vec::new();
@@ -97,7 +104,11 @@ mod tests {
             let data: Value = serde_json::from_slice(&to_bytes(req.into_body(), 8192).await.unwrap()).unwrap();
             assert_eq!(data["store"], false);
             assert_eq!(data["stream"], true);
-            "event: response.output_text.delta\ndata: {\"delta\":\"hello\"}\n\n"
+            ([
+                ("x-codex-primary-used-percent", "56"),
+                ("x-codex-plan-type", "prolite"),
+                ("x-codex-primary-reset-at", "1733500000"),
+            ], "event: response.output_text.delta\ndata: {\"delta\":\"hello\"}\n\n")
         }));
         let socket = TcpListener::bind("127.0.0.1:0").await.unwrap();
         bridge.transport.endpoint = format!("http://{}/responses", socket.local_addr().unwrap()).into();
@@ -105,6 +116,7 @@ mod tests {
         let server = tokio::spawn(async move { axum::serve(socket, fake).await.unwrap(); });
         let (a,b) = tokio::join!(bridge.acquire("one", None), bridge.acquire("two", None));
         let (a,b) = (a.unwrap(), b.unwrap());
+        let mut limit_rx = bridge.subscribe();
         assert_eq!(a.base_url(), b.base_url()); assert_ne!(a.key(), b.key());
         let url = format!("{}/v1/messages?probe=1", a.base_url());
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -127,6 +139,10 @@ mod tests {
                 assert_eq!(message["type"], "message"); assert_eq!(message["content"][0]["text"], "hello");
             }
         }
+        let limit = limit_rx.recv().await.expect("a limit snapshot is broadcast");
+        assert_eq!(limit.primary_used_percent, Some(56.0));
+        assert_eq!(limit.plan_type.as_deref(), Some("prolite"));
+        assert_eq!(limit.primary_reset_at, Some(1733500000));
         server.abort();
     }
 }
