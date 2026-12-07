@@ -40,9 +40,16 @@ export function resetRemainingParts(limit: LimitInfo, now: number): ResetRemaini
 
 export type LimitTone = 'ok' | 'warn' | 'danger';
 
-/** Threshold coloring matching the context-usage badge: <80 ok, 80–95 warn, >95 danger. */
-export function limitTone(percent: number): LimitTone {
-  if (percent < 80) return 'ok';
-  if (percent <= 95) return 'warn';
+/** Remaining share of the primary window, clamped; null without a used percent. */
+export function remainingPercent(limit: LimitInfo): number | null {
+  const used = limit.primaryUsedPercent;
+  if (used == null) return null;
+  return Math.min(100, Math.max(0, 100 - used));
+}
+
+/** Threshold coloring by remaining: >=50 ok, 20-49 warn, <20 danger. */
+export function remainingTone(remaining: number): LimitTone {
+  if (remaining >= 50) return 'ok';
+  if (remaining >= 20) return 'warn';
   return 'danger';
 }

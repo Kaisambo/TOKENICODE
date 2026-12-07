@@ -32,6 +32,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'sidebar.systemMode': "Как в системе",
 
     // Codex limit badge
+    'limit.remaining': 'Осталось',
     'limit.resetsIn': 'сброс через',
     'limit.hours': 'ч',
     'limit.minutes': 'м',
@@ -806,6 +807,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'sidebar.systemMode': 'System',
 
     // Codex limit badge
+    'limit.remaining': 'Left',
     'limit.resetsIn': 'resets in',
     'limit.hours': 'h',
     'limit.minutes': 'm',

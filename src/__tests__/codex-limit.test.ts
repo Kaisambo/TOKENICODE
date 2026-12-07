@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { limitTone, resetRemainingParts } from '../lib/codex-limit';
+import { remainingPercent, remainingTone, resetRemainingParts } from '../lib/codex-limit';
 
 describe('resetRemainingParts', () => {
   it('computes hours+minutes from primaryResetAt (epoch seconds)', () => {
@@ -39,11 +39,28 @@ describe('resetRemainingParts', () => {
   });
 });
 
-describe('limitTone', () => {
-  it('maps thresholds: <80 ok, 80–95 warn, >95 danger', () => {
-    expect(limitTone(79.9)).toBe('ok');
-    expect(limitTone(80)).toBe('warn');
-    expect(limitTone(95)).toBe('warn');
-    expect(limitTone(95.1)).toBe('danger');
+describe('remainingPercent', () => {
+  it('returns 100 - used, clamped to 0..100', () => {
+    expect(remainingPercent({ primaryUsedPercent: 56 })).toBe(44);
+    expect(remainingPercent({ primaryUsedPercent: 0 })).toBe(100);
+    expect(remainingPercent({ primaryUsedPercent: 100 })).toBe(0);
+    expect(remainingPercent({ primaryUsedPercent: 130 })).toBe(0);
+    expect(remainingPercent({ primaryUsedPercent: -10 })).toBe(100);
+  });
+
+  it('returns null without a used percent', () => {
+    expect(remainingPercent({})).toBeNull();
+    expect(remainingPercent({ primaryUsedPercent: null })).toBeNull();
+  });
+});
+
+describe('remainingTone', () => {
+  it('maps remaining: >=50 ok, 20-49 warn, <20 danger', () => {
+    expect(remainingTone(100)).toBe('ok');
+    expect(remainingTone(50)).toBe('ok');
+    expect(remainingTone(49.9)).toBe('warn');
+    expect(remainingTone(20)).toBe('warn');
+    expect(remainingTone(19.9)).toBe('danger');
+    expect(remainingTone(0)).toBe('danger');
   });
 });
