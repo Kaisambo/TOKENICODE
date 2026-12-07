@@ -1039,7 +1039,6 @@ export function InputBar() {
       // stdinId exists when: (a) a pre-warmed process is waiting, or (b) follow-up in active session.
       const submitTabState = getActiveTabState();
       let stdinId = submitTabState.sessionMeta.stdinId;
-      let stdinReady = submitTabState.sessionMeta.stdinReady === true;
       let sentViaStdin = false;
 
       // Phase 2 §2.1/§2.2: unified config-mismatch check. If ANY of
@@ -1072,7 +1071,6 @@ export function InputBar() {
           // stream error handler will auto-retry without resume.
           setSessionMeta(tabId, { envFingerprint: undefined, providerSwitched: true, providerSwitchPendingText: text });
           stdinId = undefined;
-          stdinReady = false;
         } else {
           // Check if model changed since this process was spawned.
           // If so, kill the stale process and fall through to spawn a new one with --resume.
@@ -1089,7 +1087,6 @@ export function InputBar() {
             // Keep cliResumeId so we attempt resume (preserving context).
             setSessionMeta(tabId, { spawnedModel: undefined, modelSwitched: true, modelSwitchPendingText: text });
             stdinId = undefined;
-            stdinReady = false;
           } else {
             // Phase 2 §2.1/§2.2: catch-all config-drift check covering dimensions
             // not caught by the envFingerprint / spawnedModel gates above —
@@ -1105,16 +1102,11 @@ export function InputBar() {
               // Unlike provider/model switch, thinking-level-only changes do NOT
               // require stripping thinking blocks — signatures remain valid.
               stdinId = undefined;
-              stdinReady = false;
             } else {
               // ===== Send via stdin to existing persistent process (pre-warmed or follow-up) =====
-              if (!stdinReady) {
-                setSessionMeta(tabId, {
-                  pendingReadyMessage: { stdinId, text, images: inlineImages },
-                });
-                console.log('[TOKENICODE] pre-warm process not ready yet — holding first message until system:init');
-                return;
-              }
+              // The CLI in stream-json input mode does NOT emit system:init until it
+              // receives the first message, so holding the message for init deadlocks
+              // (pre-warm never becomes ready). Send immediately instead.
               try {
                 markTurnThinking();
                 await bridge.sendStdin(stdinId, text, inlineImages);
@@ -1135,7 +1127,6 @@ export function InputBar() {
                 });
                 setActivityStatus(tabId, { phase: 'idle' });
                 stdinId = undefined;
-                stdinReady = false;
               }
             } // close spawnConfigHash-mismatch else
           } // close spawnedModel-mismatch else
