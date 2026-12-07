@@ -1,0 +1,45 @@
+// Codex account-quota snapshot, mirroring the Rust `LimitInfo` (serde camelCase).
+export interface LimitInfo {
+  planType?: string | null;
+  activeLimit?: string | null;
+  primaryUsedPercent?: number | null;
+  primaryResetAt?: number | null;
+  primaryResetAfterSeconds?: number | null;
+  primaryWindowMinutes?: number | null;
+  secondaryUsedPercent?: number | null;
+  secondaryResetAt?: number | null;
+  secondaryWindowMinutes?: number | null;
+  creditsHasCredits?: boolean | null;
+  creditsBalance?: number | null;
+  creditsUnlimited?: boolean | null;
+}
+
+export interface ResetRemaining {
+  hours: number;
+  minutes: number;
+}
+
+/** Remaining time until the primary window resets. `now` is epoch milliseconds,
+ *  `primaryResetAt` epoch seconds, `primaryResetAfterSeconds` a relative fallback.
+ *  Returns `null` when no reset info exists, `{0,0}` when it already elapsed. */
+export function resetRemainingParts(limit: LimitInfo, now: number): ResetRemaining | null {
+  const resetAt =
+    limit.primaryResetAt ??
+    (limit.primaryResetAfterSeconds != null ? now / 1000 + limit.primaryResetAfterSeconds : null);
+  if (resetAt == null) return null;
+  const totalSeconds = resetAt - now / 1000;
+  if (totalSeconds <= 0) return { hours: 0, minutes: 0 };
+  return {
+    hours: Math.floor(totalSeconds / 3600),
+    minutes: Math.floor((totalSeconds % 3600) / 60),
+  };
+}
+
+export type LimitTone = 'ok' | 'warn' | 'danger';
+
+/** Threshold coloring matching the context-usage badge: <80 ok, 80–95 warn, >95 danger. */
+export function limitTone(percent: number): LimitTone {
+  if (percent < 80) return 'ok';
+  if (percent <= 95) return 'warn';
+  return 'danger';
+}
