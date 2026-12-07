@@ -44,7 +44,7 @@ export interface PermissionRequestData {
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
-  type: 'text' | 'tool_use' | 'thinking' | 'tool_result' | 'permission' | 'plan' | 'plan_review' | 'question' | 'todo';
+  type: 'text' | 'tool_use' | 'thinking' | 'tool_result' | 'permission' | 'elicitation' | 'plan' | 'plan_review' | 'question' | 'todo';
   content: string;
   toolName?: string;
   toolInput?: any;
@@ -61,6 +61,16 @@ export interface ChatMessage {
   interactionState?: InteractionState;
   interactionError?: string;
   permissionData?: PermissionRequestData;
+  // MCP elicitation form (control_request/elicitation)
+  elicitationData?: {
+    requestId: string;
+    mcpServerName: string;
+    message: string;
+    mode: string;
+    requestedSchema: Record<string, unknown>;
+    propertyOrder?: string[];
+    toolUseId?: string;
+  };
   planItems?: string[];            // plan steps
   planContent?: string;            // markdown content for plan_review
   // AskUserQuestion fields

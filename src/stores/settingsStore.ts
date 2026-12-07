@@ -16,9 +16,9 @@ export type ModelId =
   | 'claude-opus-4-6-1m'
   | 'claude-sonnet-4-6'
   | 'claude-haiku-4-5-20251001';
-export type SessionMode = 'code' | 'ask' | 'plan' | 'bypass';
+export type SessionMode = 'code' | 'ask' | 'auto' | 'plan' | 'bypass';
 /** CLI permission mode for the SDK control protocol */
-export type CliPermissionMode = 'acceptEdits' | 'default' | 'plan' | 'bypassPermissions';
+export type CliPermissionMode = 'acceptEdits' | 'default' | 'auto' | 'plan' | 'bypassPermissions';
 export type Locale = 'ru' | 'en';
 
 /** Map frontend session mode to CLI permission mode */
@@ -26,6 +26,7 @@ export function mapSessionModeToPermissionMode(mode: SessionMode): CliPermission
   switch (mode) {
     case 'code': return 'acceptEdits';
     case 'ask': return 'default';
+    case 'auto': return 'auto';
     case 'plan': return 'plan';
     case 'bypass': return 'bypassPermissions';
   }

@@ -10,6 +10,7 @@ import { CommandProcessingCard } from './CommandProcessingCard';
 import { PlanReviewCard } from './PlanReviewCard';
 import { PermissionCard } from './PermissionCard';
 import { QuestionCard } from './QuestionCard';
+import { ElicitationCard } from './ElicitationCard';
 import { AiAvatar } from '../shared/AiAvatar';
 import { UserAvatar } from '../shared/UserAvatar';
 
@@ -40,9 +41,11 @@ export const MessageBubble = memo(function MessageBubble({ message, isFirstInGro
   if (message.type === 'tool_use') return <ToolUseMsg message={message} />;
   if (message.type === 'thinking') return <ThinkingMsg message={message} />;
   if (message.type === 'tool_result') return <ToolResultMsg message={message} />;
-  // Unresolved permission cards are rendered as floating overlays above InputBar
+  // Unresolved permission/elicitation cards are rendered as floating overlays above InputBar
   if (message.type === 'permission' && !message.resolved && message.interactionState !== 'resolved') return null;
   if (message.type === 'permission') return <PermissionCard message={message} />;
+  if (message.type === 'elicitation' && !message.resolved) return null;
+  if (message.type === 'elicitation') return <ElicitationCard message={message} />;
   if (message.type === 'plan') return <PlanMsg message={message} />;
   return <AssistantMsg message={message} isFirstInGroup={isFirstInGroup} />;
 });

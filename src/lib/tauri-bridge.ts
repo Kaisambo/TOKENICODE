@@ -543,6 +543,10 @@ export const bridge = {
   respondPermission: (sessionId: string, requestId: string, allow: boolean, message?: string, toolUseId?: string, updatedInput?: Record<string, unknown>) =>
     invoke<void>('respond_permission', { sessionId, requestId, allow, message: message ?? null, toolUseId: toolUseId ?? null, updatedInput: updatedInput ?? null }),
 
+  /** Answer an MCP elicitation form (Claude Desktop-style confirmation) */
+  respondElicitation: (sessionId: string, requestId: string, action: 'accept' | 'decline' | 'cancel', content?: Record<string, unknown>) =>
+    invoke<void>('respond_elicitation', { sessionId, requestId, action, content: content ?? null }),
+
   /** Send a runtime control command to change permission mode without restart */
   setPermissionMode: (sessionId: string, mode: string) =>
     invoke<void>('send_control_request', { sessionId, subtype: 'set_permission_mode', payload: { mode } }),

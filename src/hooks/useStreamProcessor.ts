@@ -651,6 +651,7 @@ function shouldClearApiRetryForEvent(msg: any): boolean {
     || msg.type === 'result'
     || msg.type === 'process_exit'
     || msg.type === 'tokenicode_permission_request'
+    || msg.type === 'tokenicode_elicitation_request'
     || msg.type === 'tool_result';
 }
 
@@ -659,6 +660,38 @@ function recordApiRetry(tabId: string, msg: any): void {
     apiRetry: buildApiRetryStatus(msg),
     lastProgressAt: Date.now(),
   });
+}
+
+/** Add an MCP elicitation form card to the tab, idempotently. */
+function addElicitationMessage(
+  store: ReturnType<typeof useChatStore.getState>,
+  tabId: string,
+  msg: any,
+): void {
+  const tab = store.getTab(tabId);
+  const stdinId = (msg.__stdinId as string | undefined) ?? tab?.sessionMeta.stdinId;
+  const id = `elicitation_${msg.request_id}`;
+  if (tab?.messages.some((m) => m.id === id)) return;
+  store.addMessage(tabId, {
+    id,
+    role: 'assistant',
+    type: 'elicitation',
+    content: msg.message || '',
+    elicitationData: {
+      requestId: msg.request_id,
+      mcpServerName: msg.mcp_server_name ?? '',
+      message: msg.message ?? '',
+      mode: msg.mode ?? 'form',
+      requestedSchema: msg.requested_schema ?? { type: 'object', properties: {} },
+      propertyOrder: Array.isArray(msg.property_order) ? msg.property_order : undefined,
+      toolUseId: msg.tool_use_id ?? undefined,
+    },
+    interactionState: 'pending',
+    resolved: false,
+    timestamp: Date.now(),
+    owner: stdinId ? { tabId, stdinId } : undefined,
+  });
+  store.setActivityStatus(tabId, { phase: 'awaiting' });
 }
 
 /**
@@ -740,6 +773,10 @@ export function useStreamProcessor(config: StreamProcessorConfig) {
     markStreamProgress(tabId, msg);
 
     switch (msg.type) {
+      case 'tokenicode_elicitation_request': {
+        addElicitationMessage(store, tabId, msg);
+        return;
+      }
       case 'tokenicode_permission_request': {
         // ExitPlanMode: auto-approve in non-plan modes; add plan_review card in plan mode
         if (msg.tool_name === 'ExitPlanMode') {
@@ -1481,7 +1518,7 @@ export function useStreamProcessor(config: StreamProcessorConfig) {
 
     // Diagnostic: log first message and unrecognized types
     const KNOWN_TYPES = new Set([
-      'tokenicode_permission_request', 'stream_event', 'system', 'assistant',
+      'tokenicode_permission_request', 'tokenicode_elicitation_request', 'stream_event', 'system', 'assistant',
       'user', 'human', 'tool_result', 'tool_use_summary', 'result', 'process_exit',
       'content_block_delta', 'rate_limit_event',
     ]);
@@ -1553,6 +1590,12 @@ export function useStreamProcessor(config: StreamProcessorConfig) {
 
     // Update progress for stall detection without writing Zustand state for every token.
     markStreamProgress(tabId, msg);
+
+    // --- MCP elicitation form (control_request/elicitation) ---
+    if (msg.type === 'tokenicode_elicitation_request') {
+      addElicitationMessage(useChatStore.getState(), tabId, msg);
+      return;
+    }
 
     // --- SDK Permission Request (routed through stream channel for reliability) ---
     if (msg.type === 'tokenicode_permission_request') {

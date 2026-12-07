@@ -27,6 +27,16 @@ const MODES: { id: SessionMode; labelKey: string; icon: ReactNode }[] = [
     ),
   },
   {
+    id: 'auto',
+    labelKey: 'mode.auto',
+    icon: (
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none"
+        stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M8 1.5l1.6 4.2L14 7.2l-4.4 1.5L8 13l-1.6-4.3L2 7.2l4.4-1.5L8 1.5z" />
+      </svg>
+    ),
+  },
+  {
     id: 'plan',
     labelKey: 'mode.plan',
     icon: (
@@ -71,6 +81,7 @@ export function ModeSelector({ disabled = false }: { disabled?: boolean }) {
   const MODE_FEEDBACK: Record<SessionMode, { i18nKey: string; icon: string }> = {
     code: { i18nKey: 'cmd.switchedToCode', icon: '⚡' },
     ask: { i18nKey: 'cmd.switchedToAsk', icon: '💬' },
+    auto: { i18nKey: 'cmd.switchedToAuto', icon: '🤖' },
     plan: { i18nKey: 'cmd.switchedToPlan', icon: '📋' },
     bypass: { i18nKey: 'cmd.switchedToBypass', icon: '⭐' },
   };

@@ -229,6 +229,7 @@ const messages: Record<Locale, Record<string, string>> = {
     // ModeSelector
     'mode.code': "Код",
     'mode.ask': "Вопрос",
+    'mode.auto': "Авто",
     'mode.plan': "План",
     'mode.bypass': "Без проверок",
 
@@ -292,6 +293,11 @@ const messages: Record<Locale, Record<string, string>> = {
 
     // Permission / Plan interactive UI
     'msg.permissionTitle': "Требуется разрешение",
+    'msg.elicitationTitle': "Подтверждение MCP-сервера",
+    'msg.elicitationAccept': "Подтвердить",
+    'msg.elicitationDecline': "Отклонить",
+    'msg.elicitationCancel': "Отмена",
+    'msg.elicitationRequired': "Заполните обязательное поле",
     'msg.allow': "Разрешить",
     'msg.deny': "Отклонить",
     'msg.responded': "Ответ получен",
@@ -520,6 +526,7 @@ const messages: Record<Locale, Record<string, string>> = {
 
     // Command feedback
     'cmd.switchedToAsk': "Включён режим вопросов: только ответы, без изменений кода",
+    'cmd.switchedToAuto': "Включён авто-режим: CLI сам выбирает разрешения",
     'cmd.switchedToPlan': "Включён режим планирования: без выполнения действий",
     'cmd.switchedToCode': "Включён режим работы с кодом (по умолчанию)",
     'cmd.switchedToBypass': "Включён режим без проверки разрешений. Требуется перезапуск сессии.",
@@ -1004,6 +1011,7 @@ const messages: Record<Locale, Record<string, string>> = {
     // ModeSelector
     'mode.code': 'Code',
     'mode.ask': 'Ask',
+    'mode.auto': 'Auto',
     'mode.plan': 'Plan',
     'mode.bypass': 'Bypass',
 
@@ -1067,6 +1075,11 @@ const messages: Record<Locale, Record<string, string>> = {
 
     // Permission / Plan interactive UI
     'msg.permissionTitle': 'Permission Required',
+    'msg.elicitationTitle': 'MCP server confirmation',
+    'msg.elicitationAccept': 'Confirm',
+    'msg.elicitationDecline': 'Decline',
+    'msg.elicitationCancel': 'Cancel',
+    'msg.elicitationRequired': 'Fill in the required field',
     'msg.allow': 'Allow',
     'msg.deny': 'Deny',
     'msg.responded': 'Responded',
@@ -1295,6 +1308,7 @@ const messages: Record<Locale, Record<string, string>> = {
 
     // Command feedback
     'cmd.switchedToAsk': 'Switched to Ask mode (answers only, no code changes)',
+    'cmd.switchedToAuto': 'Switched to Auto mode (CLI chooses permissions)',
     'cmd.switchedToPlan': 'Switched to Plan mode (planning only, no execution)',
     'cmd.switchedToCode': 'Switched to Code mode (default)',
     'cmd.switchedToBypass': 'Switched to Bypass mode (skip all permission checks, requires session restart)',

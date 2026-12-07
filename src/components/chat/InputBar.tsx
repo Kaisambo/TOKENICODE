@@ -4,7 +4,7 @@ import { useSettingsStore, MODEL_OPTIONS, mapSessionModeToPermissionMode, setSes
 import { bridge, type UnifiedCommand } from '../../lib/tauri-bridge';
 import { ModelSelector } from './ModelSelector';
 import { contextUsagePercent, contextWindowFor, formatTokenCount } from '../../lib/context-usage';
-// import { ModeSelector } from './ModeSelector';
+import { ModeSelector } from './ModeSelector';
 import { FileUploadChips } from './FileUploadChips';
 import { RewindPanel } from './RewindPanel';
 import { useFileAttachments } from '../../hooks/useFileAttachments';
@@ -23,6 +23,7 @@ import { usePlanPanelStore } from './ChatPanel';
 import { PlanReviewCard } from './PlanReviewCard';
 import { PermissionCard } from './PermissionCard';
 import { QuestionCard } from './QuestionCard';
+import { ElicitationCard } from './ElicitationCard';
 import { TiptapEditor, type TiptapEditorHandle } from './TiptapEditor';
 import { spawnSession, teardownSession, cleanupStdinRoute, waitForStdinCleared } from '../../lib/sessionLifecycle';
 import type { FileAttachment } from '../../hooks/useFileAttachments';
@@ -346,7 +347,7 @@ export function InputBar() {
   const floatingCard = useActiveTab((tab) => {
     for (let i = tab.messages.length - 1; i >= 0; i--) {
       const m = tab.messages[i];
-      if ((m.type === 'plan_review' || m.type === 'question' || m.type === 'permission') && !m.resolved) return m;
+      if ((m.type === 'plan_review' || m.type === 'question' || m.type === 'permission' || m.type === 'elicitation') && !m.resolved) return m;
     }
     return null;
   });
@@ -808,10 +809,10 @@ export function InputBar() {
       const cmdPart = parts[0].toLowerCase();
       const restText = parts.slice(1).join(' ').trim();
 
-      // Mode-switching commands: /ask, /plan, /code, /bypass
+      // Mode-switching commands: /ask, /plan, /code, /auto, /bypass
       // If followed by text, switch mode then submit the text normally
-      const modeMap: Record<string, 'ask' | 'plan' | 'code' | 'bypass'> = {
-        '/ask': 'ask', '/plan': 'plan', '/code': 'code', '/bypass': 'bypass',
+      const modeMap: Record<string, 'ask' | 'plan' | 'code' | 'auto' | 'bypass'> = {
+        '/ask': 'ask', '/plan': 'plan', '/code': 'code', '/auto': 'auto', '/bypass': 'bypass',
       };
       if (modeMap[cmdPart]) {
         useSettingsStore.getState().setSessionMode(modeMap[cmdPart]);
@@ -822,7 +823,7 @@ export function InputBar() {
           setInputSync('');
           const modeVal = modeMap[cmdPart];
           const modeKey = `cmd.switchedTo${modeVal.charAt(0).toUpperCase() + modeVal.slice(1)}` as any;
-          const iconMap: Record<string, string> = { ask: '💬', plan: '📋', code: '⚡' };
+          const iconMap: Record<string, string> = { ask: '💬', plan: '📋', code: '⚡', auto: '🤖' };
           addMessage(tabId, {
             id: generateMessageId(),
             role: 'system',
@@ -882,7 +883,7 @@ export function InputBar() {
     // such by restoring the input instead of silently queueing.
     const hasUnresolvedInteraction = currentTabState.messages.some(
       (m) =>
-        (m.type === 'question' || m.type === 'plan_review' || m.type === 'permission') &&
+        (m.type === 'question' || m.type === 'plan_review' || m.type === 'permission' || m.type === 'elicitation') &&
         !m.resolved,
     );
 
@@ -1433,7 +1434,7 @@ export function InputBar() {
 
     const keyTabState = getActiveTabState();
     const pendingInteraction = keyTabState.messages.find(
-      (m: import('../../stores/chatStore').ChatMessage) => ['permission', 'question', 'plan_review'].includes(m.type) && !m.resolved,
+      (m: import('../../stores/chatStore').ChatMessage) => ['permission', 'question', 'plan_review', 'elicitation'].includes(m.type) && !m.resolved,
     );
     if (pendingInteraction) {
       const inputText = (keyTabState.inputDraft || '').trim();
@@ -1511,7 +1512,9 @@ export function InputBar() {
               ? <PlanReviewCard message={floatingCard} floating />
               : floatingCard.type === 'permission'
                 ? <PermissionCard message={floatingCard} />
-                : <QuestionCard message={floatingCard} floating />}
+                : floatingCard.type === 'elicitation'
+                  ? <ElicitationCard message={floatingCard} floating />
+                  : <QuestionCard message={floatingCard} floating />}
           </div>
         )}
 
@@ -1680,8 +1683,8 @@ export function InputBar() {
             onChange={handleFileSelect}
           />
 
-          {/* Mode selector — hidden, use /ask /plan /code /bypass slash commands */}
-          {/* <ModeSelector disabled={isRunning} /> */}
+          {/* Mode selector: code / ask / auto / plan / bypass */}
+          <ModeSelector disabled={isRunning} />
 
           {/* Think toggle */}
           <ThinkLevelSelector disabled={isRunning} />

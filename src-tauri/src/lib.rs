@@ -2572,7 +2572,7 @@ async fn start_claude_session(
                             .or_else(|| request.get("toolName"))
                             .and_then(|v| v.as_str())
                             .unwrap_or_default();
-                        if tool_name != "AskUserQuestion" {
+                        if subtype != "elicitation" && tool_name != "AskUserQuestion" {
                             let mut allow = serde_json::json!({ "behavior": "allow" });
                             if subtype == "can_use_tool" {
                                 allow["updatedInput"] = request
@@ -2648,6 +2648,57 @@ async fn start_claude_session(
                             });
                             let _ = emit_to_frontend(&app_clone, &stream_event, perm_payload);
                             continue; // Don't forward to stream as normal msg
+                        }
+                        "elicitation" => {
+                            // MCP elicitation (Claude Desktop-style form). Only the CLI's
+                            // stream-json control protocol exposes this; bypass mode never
+                            // sends it. Route it to the UI and wait for the user's answer.
+                            let mcp_server_name = request
+                                .get("mcp_server_name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .to_string();
+                            let elicitation_message = request
+                                .get("message")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or_default()
+                                .to_string();
+                            let mode = request
+                                .get("mode")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("form")
+                                .to_string();
+                            let requested_schema = request
+                                .get("requested_schema")
+                                .cloned()
+                                .unwrap_or_else(|| serde_json::json!({"type":"object","properties":{}}));
+                            let property_order = request
+                                .get("property_order")
+                                .cloned()
+                                .unwrap_or_else(|| serde_json::json!([]));
+                            let tool_use_id = request
+                                .get("tool_use_id")
+                                .or_else(|| request.get("toolUseId"))
+                                .and_then(|v| v.as_str())
+                                .map(String::from);
+
+                            log::info!(
+                                "[TOKENICODE] elicitation request: server={} mode={} request_id={}",
+                                mcp_server_name, mode, request_id
+                            );
+
+                            let payload = serde_json::json!({
+                                "type": "tokenicode_elicitation_request",
+                                "request_id": request_id,
+                                "mcp_server_name": mcp_server_name,
+                                "message": elicitation_message,
+                                "mode": mode,
+                                "requested_schema": requested_schema,
+                                "property_order": property_order,
+                                "tool_use_id": tool_use_id,
+                            });
+                            let _ = emit_to_frontend(&app_clone, &stream_event, payload);
+                            continue;
                         }
                         "hook_callback" => {
                             // Auto-allow hook callbacks (TOKENICODE doesn't manage hooks)
@@ -2980,6 +3031,38 @@ async fn send_raw_stdin(
     stdin_mgr.send(&session_id, &message).await
 }
 
+/// Build the control_response that answers an MCP elicitation request.
+/// `action` is accept/decline/cancel; only accept carries `content`.
+fn elicitation_response_value(request_id: &str, action: &str, content: Option<Value>) -> Value {
+    let mut result = serde_json::json!({ "action": action });
+    if action == "accept" {
+        result["content"] = content.unwrap_or_else(|| Value::Object(serde_json::Map::new()));
+    }
+    serde_json::json!({
+        "type": "control_response",
+        "response": {
+            "subtype": "success",
+            "request_id": request_id,
+            "response": result,
+        }
+    })
+}
+
+#[cfg(test)]
+mod elicitation_tests {
+    use super::elicitation_response_value;
+
+    #[test]
+    fn builds_accept_and_decline_responses() {
+        let accept = elicitation_response_value("r", "accept", None);
+        assert_eq!(accept["type"], "control_response");
+        assert_eq!(accept["response"]["response"]["action"], "accept");
+        assert_eq!(accept["response"]["response"]["content"], serde_json::json!({}));
+        let decline = elicitation_response_value("r", "decline", None);
+        assert_eq!(decline["response"]["response"], serde_json::json!({"action":"decline"}));
+    }
+}
+
 /// Respond to a structured permission request from the SDK control protocol.
 /// Called by the frontend when the user approves or denies a tool use.
 ///
@@ -3029,6 +3112,26 @@ async fn respond_permission(
     });
     let json_str = resp.to_string();
     stdin_mgr.send(&session_id, &json_str).await
+}
+
+/// Answer an MCP elicitation request (server form) with accept/decline/cancel.
+#[tauri::command]
+async fn respond_elicitation(
+    stdin_mgr: State<'_, StdinManager>,
+    session_id: String,
+    request_id: String,
+    action: String,
+    content: Option<Value>,
+) -> Result<(), String> {
+    if !matches!(action.as_str(), "accept" | "decline" | "cancel") {
+        return Err(format!("invalid elicitation action: {action}"));
+    }
+    log::info!(
+        "[TOKENICODE] elicitation response: session={} request_id={} action={}",
+        session_id, request_id, action
+    );
+    let resp = elicitation_response_value(&request_id, &action, content);
+    stdin_mgr.send(&session_id, &resp.to_string()).await
 }
 
 /// Send a runtime control request to the CLI (set_permission_mode, set_model, interrupt).
@@ -8713,6 +8816,7 @@ pub fn run() {
             save_providers,
             test_provider_connection,
             respond_permission,
+            respond_elicitation,
             send_control_request,
             commands::feedback::submit_feedback,
             commands::feedback::feedback_is_configured,
