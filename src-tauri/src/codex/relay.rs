@@ -139,7 +139,10 @@ mod tests {
                 assert_eq!(message["type"], "message"); assert_eq!(message["content"][0]["text"], "hello");
             }
         }
-        let limit = limit_rx.recv().await.expect("a limit snapshot is broadcast");
+        let limit = tokio::time::timeout(std::time::Duration::from_secs(5), limit_rx.recv())
+            .await
+            .expect("a limit snapshot is broadcast within 5s")
+            .expect("the limit channel is still open");
         assert_eq!(limit.primary_used_percent, Some(56.0));
         assert_eq!(limit.plan_type.as_deref(), Some("prolite"));
         assert_eq!(limit.primary_reset_at, Some(1733500000));

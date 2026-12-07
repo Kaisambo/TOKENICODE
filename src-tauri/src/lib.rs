@@ -8594,12 +8594,15 @@ pub fn run() {
                 let handle = app.handle().clone();
                 let mut rx = runtime.1.subscribe();
                 tauri::async_runtime::spawn(async move {
-                    while let Ok(info) = rx.recv().await {
+                    loop {
+                        let info = match rx.recv().await {
+                            Ok(info) => info,
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                        };
                         let _ = emit_to_frontend(&handle, "codex:limit", &info);
-                        if let Ok(json) = serde_json::to_string(&info) {
-                            if let Ok(path) = tokenicode_data_path("limit.json") {
-                                let _ = std::fs::write(path, json);
-                            }
+                        if let (Ok(json), Ok(path)) = (serde_json::to_string(&info), tokenicode_data_path("limit.json")) {
+                            let _ = tokio::fs::write(path, json).await;
                         }
                     }
                 });
