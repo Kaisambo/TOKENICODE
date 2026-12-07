@@ -26,6 +26,17 @@ describe('resetRemainingParts', () => {
   it('returns null when no reset info is present', () => {
     expect(resetRemainingParts({}, Date.now())).toBeNull();
   });
+
+  it('counts down from primaryResetAfterSeconds anchored at receivedAtMs', () => {
+    const limit = { primaryResetAfterSeconds: 7200, receivedAtMs: 1000 * 1000 };
+    expect(resetRemainingParts(limit, 1000 * 1000)).toEqual({ hours: 2, minutes: 0 });
+    expect(resetRemainingParts(limit, (1000 + 3600) * 1000)).toEqual({ hours: 1, minutes: 0 });
+  });
+
+  it('computes hours from primaryResetAt on the absolute path', () => {
+    const limit = { primaryResetAt: 7200 };
+    expect(resetRemainingParts(limit, 0)).toEqual({ hours: 2, minutes: 0 });
+  });
 });
 
 describe('limitTone', () => {

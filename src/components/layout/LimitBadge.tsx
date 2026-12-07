@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useLimitStore, initLimitTracking } from '../../stores/limitStore';
-import { limitTone, resetRemainingParts } from '../../lib/codex-limit';
+import { limitTone, resetRemainingParts, type LimitTone } from '../../lib/codex-limit';
 import { useT } from '../../lib/i18n';
 
-const TONE_CLASS: Record<string, string> = {
+const TONE_CLASS: Record<LimitTone, string> = {
   ok: 'text-green-500',
   warn: 'text-amber-500',
   danger: 'text-red-500',
@@ -30,7 +30,7 @@ export function LimitBadge() {
   const remaining = resetRemainingParts(limit, now);
 
   const parts = [`${Math.round(percent)}%`];
-  if (remaining) {
+  if (remaining && (remaining.hours > 0 || remaining.minutes > 0)) {
     const dur = remaining.hours > 0
       ? `${remaining.hours}${t('limit.hours')} ${remaining.minutes}${t('limit.minutes')}`
       : `${remaining.minutes}${t('limit.minutes')}`;

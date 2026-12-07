@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('../../lib/tauri-bridge', () => ({
   bridge: { getCodexLimit: vi.fn() },
-  onCodexLimit: vi.fn(),
+  onCodexLimit: vi.fn(() => Promise.resolve(() => {})),
 }));
 
 import { bridge } from '../../lib/tauri-bridge';

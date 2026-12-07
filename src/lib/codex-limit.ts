@@ -12,6 +12,8 @@ export interface LimitInfo {
   creditsHasCredits?: boolean | null;
   creditsBalance?: number | null;
   creditsUnlimited?: boolean | null;
+  /** Epoch ms when this snapshot was received (stamped by the store). */
+  receivedAtMs?: number | null;
 }
 
 export interface ResetRemaining {
@@ -23,9 +25,10 @@ export interface ResetRemaining {
  *  `primaryResetAt` epoch seconds, `primaryResetAfterSeconds` a relative fallback.
  *  Returns `null` when no reset info exists, `{0,0}` when it already elapsed. */
 export function resetRemainingParts(limit: LimitInfo, now: number): ResetRemaining | null {
+  const anchorMs = limit.receivedAtMs ?? now;
   const resetAt =
     limit.primaryResetAt ??
-    (limit.primaryResetAfterSeconds != null ? now / 1000 + limit.primaryResetAfterSeconds : null);
+    (limit.primaryResetAfterSeconds != null ? anchorMs / 1000 + limit.primaryResetAfterSeconds : null);
   if (resetAt == null) return null;
   const totalSeconds = resetAt - now / 1000;
   if (totalSeconds <= 0) return { hours: 0, minutes: 0 };
