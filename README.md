@@ -1,244 +1,261 @@
-<div align="center">
+# TOKENICODE — форк OrbitAI
 
-<img src="public/app-icon.png" alt="TOKENICODE Logo" width="120" />
+Десктопный клиент **Claude Code CLI** на Tauri 2 + React 19 с исправлениями
+Codex-моста и MCP-плагинов.
 
-# TOKENICODE
+- Upstream: [yiliqi78/TOKENICODE](https://github.com/yiliqi78/TOKENICODE)
+- Этот форк: [Kaisambo/TOKENICODE](https://github.com/Kaisambo/TOKENICODE)
+- Оригинальный upstream README: [README_UPSTREAM.md](README_UPSTREAM.md)
+- Лицензия: Apache 2.0
 
-### A Beautiful Desktop Client for Claude Code
+## Что это
 
-[![Version](https://img.shields.io/github/v/release/yiliqi78/TOKENICODE?style=flat-square&color=blue)](https://github.com/yiliqi78/TOKENICODE/releases)
-[![License](https://img.shields.io/badge/license-Apache%202.0-green?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey?style=flat-square)](#installation)
-[![Tauri](https://img.shields.io/badge/Tauri-2.0-FFC131?style=flat-square&logo=tauri&logoColor=white)](https://tauri.app)
-[![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev)
+TOKENICODE оборачивает Claude Code CLI в нативный интерфейс: сессии, файлы,
+разрешения, провайдеры и MCP-серверы. Приложение запускает `claude.exe` с
+`--input-format stream-json --output-format stream-json` и подставляет свой
+Codex-мост через `ANTHROPIC_BASE_URL`.
 
-**TOKENICODE** wraps the powerful [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) in a polished desktop interface — bring your own API key, connect any provider, and get a native coding experience with file exploration, session management, and structured permission control.
+Этот форк используется для работы Claude Code на моделях OpenAI (через Codex)
+и для плагинов OrbitAI: `orbitai-logs`, `orbitai-kaiten`, `orbitai-db`,
+`orbitai-prompter`.
 
-[**Download**](https://github.com/yiliqi78/TOKENICODE/releases) · [**Features**](#features) · [**Screenshots**](#screenshots)
+## Что изменено в форке
 
----
+| Коммит | Изменение | Зачем |
+|---|---|---|
+| `b70706a` | `strip_descriptions` сохраняет параметр, который сам называется `description` | Раньше схема `Agent` теряла `properties.description`; модель не передавала его, и Claude Code падал с `InputValidationError: The required parameter 'description' is missing` |
+| `30b16c1` | `drop_optional_isolation` убирает `isolation` из схемы `Agent`, отправляемой в Codex | OpenAI strict-режим делал `isolation` обязательным, а enum допускал только `worktree`/`remote`; для не-git проекта оба варианта падали |
+| `a69cca1` | Плагинные MCP-серверы в per-session конфиге получают имя `plugin:<plugin>:<server>` | OAuth-токены в `~/.claude/.credentials.json` хранятся под этим именем; с простым `grafana` CLI не находил токен и получал `403` |
+| `52f013d` | UI: кольцо остатка квоты Codex | Показывает `100 − primaryUsedPercent`, цвет по остатку, tooltip со сбросом и планом |
 
-**[English](README.md)** | **[中文](README_zh.md)**
+Подробности по каждой правке — в сообщениях коммитов и в `docs/superpowers/`.
 
-</div>
+## Требования
 
-## Why TOKENICODE?
+- Windows 10/11 x64 (проверялось на Windows 10 19045).
+- Node.js 24+ и npm 11+.
+- Rust stable (MSVC toolchain) и Windows SDK.
+- WebView2 Evergreen.
+- Для Kaiten: `uv` в `PATH` (launcher плагина запускается через `uv run`).
 
-| | | | |
-|:---:|:---:|:---:|:---:|
-| 🔑 **Bring Your Own API** | 🇨🇳 **China-Ready** | 🛡️ **SDK Control Protocol** | 🎨 **Beautiful & Native** |
-| 6 preset providers + custom endpoints. One-click config import/export. | Gitee mirror for updates, pre-configured Chinese API providers (DeepSeek, Zhipu GLM, Qwen, Kimi, MiniMax). | Structured permission approval — 4 work modes (code / ask / plan / bypass) with typed allow/deny over stdin. | Tauri 2 native desktop experience. Multiple themes × light/dark mode. |
+## Быстрый старт (dev)
 
-<div align="center">
+```powershell
+git clone https://github.com/Kaisambo/TOKENICODE.git
+cd TOKENICODE
+npm install
+npm run tauri dev
+```
 
-![Main Interface](screenshots/main-interface.png?v=2)
+`npm run tauri dev` сам запускает Vite через `beforeDevCommand` (`npm run dev`)
+и открывает окно на `devUrl` `http://localhost:1420`. Если нужен только Vite
+(например, для уже собранного exe), запустите `npm run dev` отдельно.
 
-</div>
+Если окно показывает «не удаётся открыть страницу», проверьте, что
+`http://localhost:1420` отвечает.
 
-## Installation
+## Production-сборка
 
-### Prerequisites
+```powershell
+npm run tauri build
+```
 
-- [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) — TOKENICODE can auto-detect, install, and authenticate it for you on first launch
+Команда запускает `beforeBuildCommand` (`npm run build`), собирает Rust release,
+встраивает `dist` и создаёт:
 
-### macOS
+- `src-tauri/target/release/tokenicode.exe`;
+- `src-tauri/target/release/bundle/msi/*.msi`;
+- `src-tauri/target/release/bundle/nsis/*-setup.exe`.
 
-Download the latest `.dmg` from [Releases](https://github.com/yiliqi78/TOKENICODE/releases), open it, and drag **TOKENICODE** to your Applications folder.
+Если не задан `TAURI_SIGNING_PRIVATE_KEY`, сборка завершится с кодом 1 на шаге
+подписи updater. Сам exe и бандлы при этом уже созданы.
 
-Available for both Apple Silicon (arm64) and Intel (x86_64). The app is code-signed and notarized — no extra steps needed.
+Не используйте `cargo build --release` вместо `npm run tauri build`, если нужен
+автономный exe: CLI Tauri прогоняет фронтенд-сборку и встраивание `dist`.
+`cargo build` может дать бинарник, который в release-режиме всё равно открывает
+`localhost:1420` и требует запущенный Vite.
 
-### Windows
+## Codex relay: встроенный или standalone
 
-Download the latest `.msi` or `.exe` installer from [Releases](https://github.com/yiliqi78/TOKENICODE/releases) and run it. Requires Windows 10 or later.
+### Встроенный (используется по умолчанию)
 
-### Linux
+- Код: `src-tauri/src/codex/`.
+- Приложение поднимает Axum-сервер на случайном loopback-порту
+  (`CodexBridge::acquire`), выдаёт `RouteLease` с ключом и подставляет
+  `ANTHROPIC_BASE_URL`.
+- OAuth-токены — в хранилище Tokenicode; эндпоинт — Codex upstream.
+- `translate_request.rs`: обрезка описаний, cap инструментов 170, порядок
+  built-in/MCP, сохранение `description`, удаление `isolation` у `Agent`.
+- `translate_stream.rs`: Codex SSE → Anthropic SSE.
+- Пишет диагностику: `~/.tokenicode/last-request.json` и
+  `~/.tokenicode/last-codex-response.txt`.
+- Парсит `x-codex-*` и отдаёт лимиты в UI.
 
-Download the `.AppImage`, `.deb`, or `.rpm` package from [Releases](https://github.com/yiliqi78/TOKENICODE/releases). Requires WebKit2GTK.
+Признак встроенного relay: в `~/.tokenicode/providers.json` у провайдера
+`baseUrl` пустой, а сессия слушает случайный порт (например, `58283`).
 
-> **China users:** If GitHub downloads are slow, grab releases from the [Gitee mirror](https://gitee.com/yiliqiseven/TOKENICODE/releases). The app also checks Gitee for updates when GitHub is unreachable.
+### Standalone (не используется по умолчанию)
 
-## Getting Started
+Отдельный Node-процесс из проекта `claude-code-deepseek-desktop`:
 
-1. **Open TOKENICODE** — if the Claude Code CLI is not installed, the setup wizard guides you through installation and login, no terminal required
-2. **Select a project folder** from the welcome screen or input bar
-3. **Start chatting** — the Claude CLI session runs seamlessly in the background
-4. **Configure your API** (optional) — open Settings → API Provider to add third-party keys or import a config
+```text
+backend/tests/live/codex-relay-standalone.mjs
+```
 
-## Features
+Слушает `127.0.0.1:49748`, ключ и порт — в `projects/tokenicode/.codex-relay.json`.
+У него собственное OAuth-хранилище (`ClaudeCodeDeepSeekDesktop/codex-auth.json`)
+и нет cap инструментов, парсинга лимитов и наших schema-фиксов. Чтобы Tokenicode
+пошёл через него, нужно выставить `baseUrl: "http://127.0.0.1:49748"` и `apiKey`
+из `.codex-relay.json`, затем перезапустить приложение. Перед этим перенесите
+фиксы `drop_optional_isolation` и namespacing в standalone.
 
-### Third-Party API Providers
+## MCP-плагины
 
-Use Claude through any compatible API endpoint — not just Anthropic's official API.
+### Как Tokenicode собирает MCP-конфиг
 
-- **6 preset providers** in a visual 2×3 grid: Anthropic, DeepSeek, Zhipu GLM, Qwen Coder, Kimi k2, MiniMax
-- **Custom endpoints** with Anthropic or OpenAI-compatible format
-- **One-click JSON import** to share configs across machines
-- **Quick connection test** with response time display (e.g. `326ms`)
-- **Per-card export** for easy backup
+Claude Code запускается с:
 
-### China-Ready
+```text
+--strict-mcp-config --mcp-config C:\Users\<user>\.tokenicode\mcp-session-<id>.json
+```
 
-TOKENICODE is designed to work well behind the Great Firewall:
+`build_mcp_scratch_config` (`src-tauri/src/lib.rs`) берёт `mcpServers` из
+`~/.claude.json`, добавляет MCP-серверы включённых плагинов из
+`~/.claude/settings.json` → `enabledPlugins` → `<plugin>/.mcp.json` и пишет
+scratch-файл.
 
-- **Gitee update mirror** — when GitHub is unreachable, auto-update falls back to Gitee
-- **Chinese API presets** — DeepSeek, Zhipu GLM, Qwen Coder, Kimi k2, MiniMax are pre-configured with correct endpoints
-- **Proxy auto-detection** — inherits system proxy environment variables on macOS
-- **Full Chinese UI** — switch to Chinese from Settings at any time
+Плагинные серверы обязаны иметь имя:
 
-### SDK Control Protocol
+```text
+plugin:<plugin>:<server>
+```
 
-TOKENICODE v0.8.0 uses Claude CLI's native control protocol for permission handling:
+Именно под таким именем Claude Code хранит OAuth-токены в
+`~/.claude/.credentials.json`. Пример для OAuth-плагина:
 
-- Permission requests flow as structured JSON through stdout
-- Responses are typed `allow` / `deny` messages via stdin
-- Switch between **code**, **ask**, **plan**, and **bypass** modes at runtime
-- Change model on-the-fly without restarting the session
+```text
+plugin:orbitai-logs:grafana|a5c3ce77...
+```
 
-### Streaming Chat
+Если использовать простое `grafana`, CLI считает сервер новым, не находит токен
+и обращается к Grafana без авторизации → `403`.
 
-Real-time conversation with Claude Code using NDJSON streaming. The UI shows distinct phases:
+### orbitai-logs (Grafana) — 403
 
-- **Thinking** — spinner animation while Claude reasons
-- **Writing** — blue indicator as Claude composes its response
-- **Tool execution** — animated display of file edits, shell commands, and more
+Проверьте:
 
-### Session Management
+1. В свежем `~/.tokenicode/mcp-session-*.json` сервер называется
+   `plugin:orbitai-logs:grafana`, а не `grafana`.
+2. В `~/.claude/.credentials.json` есть запись `plugin:orbitai-logs:grafana`
+   с `accessToken`/`refreshToken`.
+3. В `~/.claude/mcp-needs-auth-cache.json` нет свежей записи `grafana` (простое
+   имя — признак старого scratch-конфига).
 
-All Claude Code sessions are persisted and fully manageable:
+Если токена нет или он не обновляется, откройте обычный Claude CLI и выполните
+`/mcp` → авторизуйте `grafana`, затем откройте новую сессию Tokenicode.
 
-- **Pin** sessions to the top of each project group
-- **Archive** sessions to hide them from the default view
-- **Batch operations** — multi-select for bulk delete or archive
-- **Date separators** — Today / Yesterday / This Week / Earlier
-- **Smart collapse** — only the active project group auto-expands
-- **AI title generation** — automatic short title after the first reply
-- **Undo delete** — 5-second recovery window for accidental deletions
-- **Search** with a running-sessions-only filter
-- **Export** to Markdown or JSON, rename, resume any session
+### Kaiten — нет инструментов / ошибка записи
 
-### File Explorer & Editor
+`.mcp.json` Kaiten использует:
 
-Browse your project tree with full file management:
+```json
+"ORBITAI_KAITEN_CONFIG_TOKEN": "${user_config.kaiten_token}"
+```
 
-- **SVG file icons** for 20+ file types with color coding
-- **Change markers** on files modified by Claude
-- **Create new files and folders** via right-click context menu
-- **Flat search** with relative path context
-- **Built-in CodeMirror editor** with syntax highlighting for 12+ languages (Python, TypeScript, Rust, Go, Java, C++, SQL, Markdown, JSON, YAML, HTML, CSS, XML)
-- **Double-click** to open in VS Code
+Desktop-приложение не видит plugin setting (issue
+[anthropics/claude-code#89749](https://github.com/anthropics/claude-code/issues/89749)),
+поэтому Tokenicode подставляет пустую строку. Launcher Kaiten ищет ключ в порядке:
 
-### Checkpoints & Rewind
+1. настройка плагина `kaiten_token`;
+2. системное хранилище учётных данных: имя `orbitai-kaiten`, пользователь `token`;
+3. переменная окружения `ORBITAI_KAITEN_TOKEN`.
 
-File restoration uses Claude CLI's native checkpoint system:
+Рекомендуемый путь — хранилище. Windows:
 
-- Restore **code**, **conversation**, or **both** independently
-- Powered by `--replay-user-messages` and CLI file checkpointing
-- Integrated restore button in the conversation timeline
+```powershell
+cmdkey /generic:orbitai-kaiten /user:token /pass:<KAITEN_API_KEY>
+```
 
-### Slash Commands & Command Palette
+Или GUI: Win+R → `control /name Microsoft.CredentialManager` → Учётные данные
+Windows → Добавить общие учётные данные → адрес `orbitai-kaiten`, пользователь
+`token`, пароль — API-ключ.
 
-- Full Claude Code slash command support with autocomplete popover
-- Shows built-in commands, project commands, and skills
-- **Command Palette** (`Cmd+K` / `Ctrl+K`) for quick access to new chats, panel toggles, theme switching, and settings
+После добавления откройте новую сессию Tokenicode. Launcher подхватит ключ из
+хранилища, даже если `${user_config.kaiten_token}` пустой.
 
-### Agent Activity
+Также проверьте, что `uv` доступен процессу Tokenicode: launcher запускается как
+`uv run --no-project --quiet .../kaiten_launcher.py`. Если приложение запущено из
+Explorer и не видит `uv` из WinGet, добавьте путь к `uv` в `PATH` или запускайте
+Tokenicode из окружения, где `uv` доступен.
 
-Monitor Claude's sub-agents in real-time — see which agents are spawning, thinking, running tools, or completed.
+### Диагностика MCP
 
-### Skills & MCP
+- `~/.tokenicode/mcp-session-*.json` — что реально получил CLI;
+- `~/.claude/mcp-needs-auth-cache.json` — какие серверы CLI считает
+  неавторизованными;
+- `~/.claude/.credentials.json` — OAuth-токены (не публикуйте файл);
+- `~/.tokenicode/last-request.json` — последний запрос к Codex;
+- `~/.tokenicode/last-codex-response.txt` — сырой ответ Codex.
 
-Manage Claude Code skills (edit, enable/disable, right-click context menu) and MCP server connections directly from the UI.
+### Несколько запущенных экземпляров
 
-### Customization
+Проверка:
 
-- **Themes** — multiple accent colors with light, dark, and system-following modes
-- **Languages** — full Chinese and English support, switchable from Settings
-- **Font size** — adjustable with keyboard shortcuts
-- **Thinking depth** — 5-level thinking depth control
+```powershell
+Get-Process tokenicode | Select Id,StartTime,MainWindowTitle,Path
+Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'claude.exe' } |
+  Select ProcessId,ParentProcessId,CommandLine
+```
 
-## Keyboard Shortcuts
+Старые окна и их `claude.exe` с `--mcp-config ...\.tokenicode\mcp-session-...`
+лучше закрыть, чтобы не путать сессии и порты.
 
-| Shortcut | Action |
-|----------|--------|
-| `Cmd+K` | Open command palette |
-| `Cmd+N` | New chat |
-| `Cmd+B` | Toggle sidebar |
-| `Cmd+.` | Toggle file panel |
-| `Cmd+,` | Open settings |
-| `Cmd+Enter` | Send message |
-| `Cmd++` / `Cmd+-` | Adjust font size |
-| `Cmd+0` | Reset font size |
-| `Escape` | Close overlay / cancel |
+## Известные ограничения
 
-> On Windows/Linux, replace `Cmd` with `Ctrl`.
+- `Agent` больше не получает `isolation` из переведённой схемы. Worktree/remote
+  изоляция через `Agent` недоступна; используйте скилл `using-git-worktrees` или
+  отдельный worktree вручную.
+- `${user_config.*}` в плагинных MCP по-прежнему обнуляется; для таких плагинов
+  нужен Credential Manager или env-переменная.
+- Standalone relay не содержит schema-фиксов; при переключении на него сначала
+  перенесите `drop_optional_isolation` и namespacing.
+- Форк локальный/экспериментальный; upstream PR не предполагается.
 
-## Tech Stack
+## Структура репозитория
 
-| Layer | Technology |
-|-------|-----------|
-| Desktop framework | [Tauri 2](https://tauri.app) |
-| Frontend | [React 19](https://react.dev) + TypeScript 5.8 |
-| Styling | [Tailwind CSS 4](https://tailwindcss.com) |
-| State management | [Zustand 5](https://zustand.docs.pmnd.rs) (10 stores) |
-| Code editor | [CodeMirror 6](https://codemirror.net) |
-| Bundler | [Vite 7](https://vite.dev) |
-| Backend | Rust (tokio, reqwest, serde, notify) |
-| Package manager | pnpm |
+```text
+src/                         React-фронтенд (Vite)
+src-tauri/src/               Rust-приложение
+  codex/                     встроенный Codex relay
+    translate_request.rs     Anthropic → Codex, схемы инструментов
+    translate_stream.rs      Codex SSE → Anthropic SSE
+    relay.rs                 Axum-сервер, RouteLease, лимиты
+  commands/claude_process.rs запуск Claude CLI
+  commands/cli_resolver.rs   поиск claude.exe (pin → PATH → .local/bin)
+  env_manager.rs             очистка env перед запуском CLI
+  lib.rs                     MCP scratch config, плагины, сессии
+src-tauri/tauri.conf.json    devUrl / frontendDist / сборка
+docs/superpowers/            спеки и планы локальных изменений
+```
 
-## Screenshots
+## Проверки
 
-**Main Interface** — Three-panel layout with sidebar, chat, and file explorer
-![Main Interface](screenshots/main-interface.png?v=2)
+```powershell
+npx tsc --noEmit
+npx vitest run
+cargo test --manifest-path src-tauri/Cargo.toml
+```
 
-**Streaming Chat** — Real-time thinking, writing, and tool execution
-![Streaming Chat](screenshots/streaming-chat.png?v=2)
+Точечные тесты для наших правок:
 
-**Session Management** — Pin, archive, date groups, batch operations
-![Session Management](screenshots/文件管理.png?v=2)
+```powershell
+cargo test --manifest-path src-tauri/Cargo.toml translate_request
+cargo test --manifest-path src-tauri/Cargo.toml plugin_mcp_key
+```
 
-**File Explorer** — SVG icons, change markers, flat search
-![File Explorer](screenshots/file-explorer.png?v=2)
+## Ссылки
 
-**File Editing** — Built-in CodeMirror editor with syntax highlighting
-![File Editing](screenshots/file-editing.png?v=2)
-
-**Plan Mode** — SDK permission approval cards
-![Plan Mode](screenshots/plan-mode.png?v=2)
-
-**Agent Activity** — Monitor sub-agent tasks in real-time
-![Agent Activity](screenshots/Agents.png?v=2)
-
-**Skills Management** — Right-click context menu for skills
-![Skills](screenshots/skills.png?v=2)
-
-**HTML Preview** — Live preview of HTML files
-![HTML Preview](screenshots/html-preview.png?v=2)
-
-**Settings** — Four-tab layout with theme preview cards
-![Settings](screenshots/settings.png?v=2)
-
-## Contributing
-
-Contributions are welcome! Please open an issue or pull request.
-
-- Fork the repo and create a feature branch: `git checkout -b feat/my-feature`
-- Commit with conventional format: `feat: add new feature`
-- Push and open a Pull Request
-
-## License
-
-This project is licensed under the **Apache License 2.0** — see the [LICENSE](LICENSE) file for details.
-
-## Acknowledgments
-
-- [Anthropic](https://anthropic.com) for Claude Code CLI
-- [Tauri](https://tauri.app) for the native desktop framework
-- [React](https://react.dev) and the open-source ecosystem
-
----
-
-<div align="center">
-
-**If you find TOKENICODE useful, please consider giving it a ⭐!**
-
-</div>
+- Upstream TOKENICODE: https://github.com/yiliqi78/TOKENICODE
+- Форк: https://github.com/Kaisambo/TOKENICODE
+- Superpowers с model-agnostic контрактом:
+  https://github.com/Kaisambo/superpowers-model-agnostic
