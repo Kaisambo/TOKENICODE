@@ -89,14 +89,19 @@ impl OAuth {
         }
     }
     pub async fn upstream_credentials(&self)->Result<Credentials>{
+        log::info!("[relay] cred: locking update");
         let _guard=self.update.lock().await;
+        log::info!("[relay] cred: locked, loading store");
         let mut stored=self.store.load().map_err(|_|"codex_store_error")?.ok_or("codex_not_logged_in")?;
+        log::info!("[relay] cred: loaded, checking expiry");
         if expiring(&claims(stored.access_token()),chrono::Utc::now().timestamp()) {
             let err="codex_refresh_failed";
+            log::info!("[relay] cred: refreshing");
             let t=self.form(&[("grant_type","refresh_token"),("client_id",CLIENT),("refresh_token",stored.refresh_token())],err).await?;
             stored=stored.refreshed(t["access_token"].as_str().unwrap_or_default().into(),t["refresh_token"].as_str().map(str::to_owned)).map_err(|_|err)?;
             self.store.save(&stored).map_err(|_|"codex_store_error")?;
         }
+        log::info!("[relay] cred: returning credentials");
         Ok(Credentials::from_token(stored.access_token()))
     }
 }

@@ -1,4 +1,4 @@
-use super::{models, oauth::OAuth, sse, translate_request, translate_stream::{Projection, TextResponse}, upstream};
+use super::{models, oauth::OAuth, sse, translate_request, translate_stream::{Projection, FullResponse}, upstream};
 use axum::{body::{Body, Bytes, to_bytes}, extract::{ConnectInfo, State, Request}, http::{Method, StatusCode}, response::{IntoResponse, Response}, Router};
 use futures_util::{StreamExt, pin_mut};
 use rand::RngCore;
@@ -42,18 +42,30 @@ async fn handle(State(t): State<Transport>, ConnectInfo(peer): ConnectInfo<Socke
     if req.method() != Method::POST || req.uri().path() != "/v1/messages" { return StatusCode::NOT_FOUND.into_response(); }
     let key = req.headers().get("x-api-key").and_then(|v| v.to_str().ok()).unwrap_or_default();
     let Some(selection) = t.routes.lock().unwrap().get(key).cloned() else { return StatusCode::UNAUTHORIZED.into_response(); };
+    log::info!("[relay] handle: method={} path={} key_ok", req.method(), req.uri().path());
     let Ok(bytes) = to_bytes(req.into_body(), 32 * 1024 * 1024).await else { return StatusCode::BAD_REQUEST.into_response(); };
+    log::info!("[relay] handle: body {} bytes", bytes.len());
     let Ok(body) = serde_json::from_slice::<Value>(&bytes) else { return StatusCode::BAD_REQUEST.into_response(); };
     let Ok(model) = models::resolve_model(body["model"].as_str().unwrap_or_default(), selection.as_deref()) else { return StatusCode::BAD_REQUEST.into_response(); };
     let Ok(translated) = translate_request::translate(&body, model) else { return StatusCode::BAD_REQUEST.into_response(); };
+    log::info!("[relay] handle: translated ok model={} stream={} calling upstream", model, body["stream"].as_bool().unwrap_or(false));
+    if let Ok(dir) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
+        let _ = std::fs::write(format!("{dir}/.tokenicode/last-request.json"), &bytes);
+    }
     let events = async_stream::try_stream! {
         let response = upstream::send(&t.http, &t.endpoint, &t.oauth, translated).await.map_err(std::io::Error::other)?;
         let mut chunks = response.bytes_stream();
         let mut decoder = sse::Decoder::default(); let mut projection = Projection::new(model);
+        let mut raw: Vec<u8> = Vec::new();
         while let Some(chunk) = chunks.next().await {
-            for event in decoder.push(&chunk.map_err(|_| std::io::Error::other("codex_stream_error"))?) {
+            let chunk = chunk.map_err(|_| std::io::Error::other("codex_stream_error"))?;
+            raw.extend_from_slice(&chunk);
+            for event in decoder.push(&chunk) {
                 for e in projection.push(event.map_err(std::io::Error::other)?) { yield e; }
             }
+        }
+        if let Ok(dir) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
+            let _ = std::fs::write(format!("{dir}/.tokenicode/last-codex-response.txt"), &raw);
         }
         for e in projection.finish() { yield e; }
     };
@@ -62,9 +74,9 @@ async fn handle(State(t): State<Transport>, ConnectInfo(peer): ConnectInfo<Socke
         return ([("content-type", "text/event-stream"), ("cache-control", "no-cache")], Body::from_stream(frames)).into_response();
     }
     pin_mut!(events);
-    let mut text = TextResponse::default();
-    while let Some(event) = events.next().await { match event { Ok(e) => text.push(&e), Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response() } }
-    ([("content-type", "application/json")], text.finish(model).to_string()).into_response()
+    let mut full = FullResponse::default();
+    while let Some(event) = events.next().await { match event { Ok(e) => full.push(&e), Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response() } }
+    ([("content-type", "application/json")], full.finish(model).to_string()).into_response()
 }
 
 #[cfg(test)]

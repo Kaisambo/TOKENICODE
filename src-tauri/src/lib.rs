@@ -1766,6 +1766,172 @@ fn cleanup_mcp_scratch_config(stdin_id: &str) {
     }
 }
 
+/// A plugin-declared MCP server, for the settings UI (read-only; managed by the
+/// plugin system, not by the user's `~/.claude.json` `mcpServers`).
+#[derive(serde::Serialize)]
+struct PluginMcpServer {
+    name: String,
+    plugin: String,
+    config: serde_json::Value,
+}
+
+/// List MCP servers declared by enabled plugins (`~/.claude/settings.json` →
+/// `enabledPlugins` → each plugin's `.mcp.json`). The settings MCP tab reads only
+/// `~/.claude.json` `mcpServers`, so plugin servers were invisible there; this
+/// command exposes them for display (they stay read-only).
+#[tauri::command]
+async fn list_plugin_mcp_servers() -> Result<Vec<PluginMcpServer>, String> {
+    let home = dirs::home_dir().ok_or("no_home_dir")?;
+    let mut out = Vec::new();
+    let settings_path = home.join(".claude").join("settings.json");
+    let Ok(raw) = std::fs::read_to_string(&settings_path) else { return Ok(out); };
+    let Ok(settings) = serde_json::from_str::<serde_json::Value>(&raw) else { return Ok(out); };
+    let Some(enabled) = settings.get("enabledPlugins").and_then(|v| v.as_object()) else { return Ok(out); };
+
+    for key in enabled.keys() {
+        let (plugin, marketplace) = match key.rsplit_once('@') {
+            Some((p, m)) if !m.is_empty() => (p, m),
+            _ => (key.as_str(), ""),
+        };
+        let base = home.join(".claude/plugins/cache").join(marketplace).join(plugin);
+        let Ok(entries) = std::fs::read_dir(&base) else { continue; };
+        let mut versions: Vec<_> = entries
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().is_dir())
+            .collect();
+        versions.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
+        let Some(dir) = versions.first() else { continue; };
+        let mcp_file = dir.path().join(".mcp.json");
+        let Ok(mcp_raw) = std::fs::read_to_string(&mcp_file) else { continue; };
+        let Ok(mcp) = serde_json::from_str::<serde_json::Value>(&mcp_raw) else { continue; };
+        let Some(servers) = mcp.get("mcpServers").and_then(|v| v.as_object()) else { continue; };
+        let plugin_root = dir.path().to_string_lossy().into_owned();
+        for (name, value) in servers {
+            out.push(PluginMcpServer {
+                name: name.clone(),
+                plugin: key.clone(),
+                config: expand_mcp_vars(value.clone(), &plugin_root),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// An installed Claude Code plugin, for the settings UI.
+#[derive(serde::Serialize)]
+struct PluginInfo {
+    /// `name@marketplace` — the key used in `enabledPlugins`.
+    key: String,
+    name: String,
+    marketplace: String,
+    version: String,
+    description: String,
+    author: String,
+    enabled: bool,
+    install_path: String,
+    skills: u32,
+    commands: u32,
+    agents: u32,
+    has_hooks: bool,
+    has_mcp: bool,
+}
+
+fn count_entries(dir: &std::path::Path) -> u32 {
+    std::fs::read_dir(dir)
+        .map(|rd| rd.filter_map(|e| e.ok()).count() as u32)
+        .unwrap_or(0)
+}
+
+fn count_md(dir: &std::path::Path) -> u32 {
+    std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(|e| e.ok())
+                .filter(|e| e.path().extension().is_some_and(|x| x == "md"))
+                .count() as u32
+        })
+        .unwrap_or(0)
+}
+
+/// List installed plugins: `~/.claude/plugins/installed_plugins.json` merged with
+/// `enabledPlugins` from `~/.claude/settings.json` and each plugin's manifest.
+#[tauri::command]
+async fn list_plugins() -> Result<Vec<PluginInfo>, String> {
+    let home = dirs::home_dir().ok_or("no_home_dir")?;
+    let registry_path = home.join(".claude").join("plugins").join("installed_plugins.json");
+    let raw = std::fs::read_to_string(&registry_path).unwrap_or_default();
+    let registry: serde_json::Value =
+        serde_json::from_str(&raw).unwrap_or_else(|_| serde_json::json!({}));
+
+    let enabled_map = std::fs::read_to_string(home.join(".claude").join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.get("enabledPlugins").and_then(|v| v.as_object()).cloned())
+        .unwrap_or_default();
+
+    let mut out = Vec::new();
+    if let Some(plugins) = registry.get("plugins").and_then(|v| v.as_object()) {
+        for (key, installs) in plugins {
+            let Some(install) = installs.as_array().and_then(|a| a.first()) else { continue };
+            let install_path = install.get("installPath").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            let dir = std::path::Path::new(&install_path);
+
+            // Manifest: <install>/.claude-plugin/plugin.json, falling back to <install>/plugin.json.
+            let manifest = std::fs::read_to_string(dir.join(".claude-plugin").join("plugin.json"))
+                .or_else(|_| std::fs::read_to_string(dir.join("plugin.json")))
+                .ok()
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                .unwrap_or_default();
+
+            let (name, marketplace) = match key.rsplit_once('@') {
+                Some((n, m)) => (n.to_string(), m.to_string()),
+                None => (key.clone(), String::new()),
+            };
+            let author = manifest.get("author")
+                .and_then(|a| a.as_str().map(str::to_owned).or_else(|| a.get("name").and_then(|n| n.as_str()).map(str::to_owned)))
+                .unwrap_or_default();
+
+            out.push(PluginInfo {
+                key: key.clone(),
+                name: manifest.get("name").and_then(|v| v.as_str()).unwrap_or(&name).to_string(),
+                marketplace,
+                version: install.get("version").and_then(|v| v.as_str())
+                    .or_else(|| manifest.get("version").and_then(|v| v.as_str()))
+                    .unwrap_or("").to_string(),
+                description: manifest.get("description").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                author,
+                enabled: enabled_map.get(key).and_then(|v| v.as_bool()).unwrap_or(false),
+                skills: count_entries(&dir.join("skills")),
+                commands: count_md(&dir.join("commands")),
+                agents: count_md(&dir.join("agents")),
+                has_hooks: dir.join("hooks").is_dir() || dir.join("hooks.json").is_file(),
+                has_mcp: dir.join(".mcp.json").is_file()
+                    || dir.join("mcp_config.json").is_file()
+                    || dir.join(".claude-plugin").join("mcp.json").is_file(),
+                install_path,
+            });
+        }
+    }
+    out.sort_by(|a, b| b.enabled.cmp(&a.enabled).then_with(|| a.name.cmp(&b.name)));
+    Ok(out)
+}
+
+/// Enable or disable an installed plugin by writing `enabledPlugins` in
+/// `~/.claude/settings.json`. Takes effect on the next session start.
+#[tauri::command]
+async fn set_plugin_enabled(key: String, enabled: bool) -> Result<(), String> {
+    let home = dirs::home_dir().ok_or("no_home_dir")?;
+    let path = home.join(".claude").join("settings.json");
+    let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let mut settings: serde_json::Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let obj = settings.as_object_mut().ok_or("bad_settings")?;
+    let plugins = obj.entry("enabledPlugins").or_insert_with(|| serde_json::json!({}));
+    if !plugins.is_object() { *plugins = serde_json::json!({}); }
+    plugins.as_object_mut().unwrap().insert(key, serde_json::Value::Bool(enabled));
+    std::fs::write(&path, serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[tauri::command]
 async fn start_claude_session(
     app: AppHandle,
@@ -1812,7 +1978,22 @@ async fn start_claude_session(
         "--verbose".to_string(),
         "--include-partial-messages".to_string(),
         "--replay-user-messages".to_string(),
+        "--strict-mcp-config".to_string(),
     ];
+
+    // Pass a per-session MCP scratch config with the user's configured servers and
+    // the plugin-declared servers folded in. Without this the CLI sends zero MCP tools
+    // to the provider (the plugin system does not load them in stream-json mode), so
+    // MCP tools like softphone_diagnostics_list are unusable.
+    let mcp_scratch_path = build_mcp_scratch_config(&session_id);
+    if let Some(ref scratch) = mcp_scratch_path {
+        args.push("--mcp-config".to_string());
+        args.push(scratch.to_string_lossy().to_string());
+        log::debug!(
+            "[TOKENICODE] MCP scratch config for {}: {:?}",
+            session_id, scratch
+        );
+    }
 
     // Model switch: strip thinking blocks from the session JSONL before resuming.
     // When switching models, the old model's cryptographic thinking signatures in the
@@ -8453,6 +8634,9 @@ pub fn run() {
             run_claude_command,
             check_claude_cli,
             diagnose_cli,
+            list_plugin_mcp_servers,
+            list_plugins,
+            set_plugin_enabled,
             cleanup_old_cli,
             pin_cli,
             unpin_cli,

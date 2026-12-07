@@ -1,11 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useMcpStore } from '../../stores/mcpStore';
 import type { McpServer, McpServerConfig } from '../../stores/mcpStore';
+import type { PluginMcpServer } from '../../lib/tauri-bridge';
 import { useT } from '../../lib/i18n';
 
 export function McpTab() {
   const t = useT();
   const servers = useMcpStore((s) => s.servers);
+  const pluginServers = useMcpStore((s) => s.pluginServers);
   const isLoading = useMcpStore((s) => s.isLoading);
   const fetchServers = useMcpStore((s) => s.fetchServers);
   const addServer = useMcpStore((s) => s.addServer);
@@ -34,7 +36,7 @@ export function McpTab() {
           <h3 className="text-[13px] font-medium text-text-primary">
             {t('mcp.title')}
           </h3>
-          <span className="text-xs text-text-tertiary">{servers.length}</span>
+          <span className="text-xs text-text-tertiary">{servers.length + pluginServers.length}</span>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -79,32 +81,45 @@ export function McpTab() {
             <div className="w-5 h-5 border-2 border-accent/30
               border-t-accent rounded-full animate-spin" />
           </div>
-        ) : servers.length === 0 && !isAdding ? (
+        ) : servers.length === 0 && pluginServers.length === 0 && !isAdding ? (
           <p className="text-[13px] text-text-tertiary text-center py-6">
             {t('mcp.noServers')}
           </p>
         ) : (
-          servers.map((server) => (
-            editingServer === server.name ? (
-              <McpServerForm
-                key={server.name}
-                server={server}
-                onSave={async (name, config) => {
-                  await updateServer(server.name, name, config);
-                }}
-                onCancel={() => setEditing(null)}
-                t={t}
-              />
-            ) : (
-              <McpServerCardCompact
-                key={server.name}
-                server={server}
-                onEdit={() => setEditing(server.name)}
-                onDelete={() => handleDelete(server.name)}
-                t={t}
-              />
-            )
-          ))
+          <>
+            {servers.map((server) => (
+              editingServer === server.name ? (
+                <McpServerForm
+                  key={server.name}
+                  server={server}
+                  onSave={async (name, config) => {
+                    await updateServer(server.name, name, config);
+                  }}
+                  onCancel={() => setEditing(null)}
+                  t={t}
+                />
+              ) : (
+                <McpServerCardCompact
+                  key={server.name}
+                  server={server}
+                  onEdit={() => setEditing(server.name)}
+                  onDelete={() => handleDelete(server.name)}
+                  t={t}
+                />
+              )
+            ))}
+
+            {pluginServers.length > 0 && (
+              <>
+                <p className="text-xs text-text-tertiary pt-2 pb-1 px-1">
+                  {t('mcp.pluginServers')}
+                </p>
+                {pluginServers.map((srv) => (
+                  <PluginMcpServerCard key={`${srv.plugin}:${srv.name}`} server={srv} />
+                ))}
+              </>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -176,6 +191,43 @@ function McpServerCardCompact({
           {envCount} {t('mcp.envCount')}
         </p>
       )}
+    </div>
+  );
+}
+
+/* Read-only card for a plugin-declared MCP server (managed by the plugin system). */
+function PluginMcpServerCard({ server }: { server: PluginMcpServer }) {
+  const cfg = server.config;
+  const type = cfg.type || 'stdio';
+  const endpoint = type === 'http' ? cfg.url : [cfg.command, ...(cfg.args || [])].join(' ');
+
+  return (
+    <div className="px-4 py-3 rounded-lg border border-border-subtle">
+      <div className="flex items-center gap-2">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"
+          stroke="currentColor" strokeWidth="1.5"
+          className="text-text-tertiary flex-shrink-0">
+          <path d="M2 4a2 2 0 012-2h8a2 2 0 012 2v1H2V4z" />
+          <path d="M2 7h12v5a2 2 0 01-2 2H4a2 2 0 01-2-2V7z" />
+        </svg>
+        <span className="text-[13px] font-medium truncate flex-1 text-text-primary">
+          {server.name}
+        </span>
+        <span className="flex-shrink-0 px-2 py-0.5 text-xs rounded-md
+          bg-blue-500/15 text-blue-400 font-medium">
+          {type}
+        </span>
+        <span className="flex-shrink-0 px-2 py-0.5 text-xs rounded-md
+          bg-emerald-500/15 text-emerald-400 font-medium">
+          plugin
+        </span>
+      </div>
+      <p className="text-xs text-text-muted mt-1 font-mono truncate pl-5">
+        {endpoint}
+      </p>
+      <p className="text-xs text-text-tertiary mt-0.5 pl-5 truncate">
+        {server.plugin}
+      </p>
     </div>
   );
 }

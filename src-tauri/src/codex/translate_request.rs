@@ -8,6 +8,36 @@ fn copy_field(dst: &mut Value, key: &str, src: &Value, from: &str) {
     if let Some(value) = src.get(from) { dst[key] = value.clone(); }
 }
 
+/// Cap a tool description by character count (not bytes) so UTF-8 never splits.
+/// Long descriptions are the main source of request bloat; codex rejects requests
+/// that exceed its input limit with a generic `server_error`, so keeping every tool
+/// (esp. MCP tools like softphone_diagnostics) while shrinking descriptions matters.
+fn truncate(s: &str, max: usize) -> String {
+    if s.chars().count() <= max { return s.to_owned(); }
+    let mut out: String = s.chars().take(max).collect();
+    out.push('…');
+    out
+}
+
+/// Drop nested `description` keys from a JSON-schema. Property descriptions are the
+/// second-largest source of tool bloat (after top-level descriptions); the model can
+/// infer argument meaning from names, types, enums and `required`, so removing them is
+/// a safe size win that keeps every tool callable.
+fn strip_descriptions(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (k, v) in map {
+                if k == "description" { continue; }
+                out.insert(k.clone(), strip_descriptions(v));
+            }
+            Value::Object(out)
+        }
+        Value::Array(arr) => Value::Array(arr.iter().map(strip_descriptions).collect()),
+        other => other.clone(),
+    }
+}
+
 fn joined_text(value: &Value, system: bool) -> String {
     if let Some(text) = value.as_str() { return text.to_owned(); }
     items(value).iter().filter(|b| !system || b["type"] == "text")
@@ -53,14 +83,28 @@ pub fn translate(body: &Value, model: &str) -> Result<Value, &'static str> {
     let mut out = json!({"model":model,"input":input,"max_output_tokens":limit,"stream":true});
     let instructions = joined_text(&body["system"],true);
     if !instructions.is_empty() { out["instructions"] = instructions.into(); }
-    let tools: Vec<_> = items(&body["tools"]).iter().filter_map(|t| {
-        let name = t["name"].as_str()?;
+    let mut builtin: Vec<Value> = Vec::new();
+    let mut mcp: Vec<Value> = Vec::new();
+    for t in items(&body["tools"]) {
+        let Some(name) = t["name"].as_str() else { continue };
         let schema = &t["input_schema"];
-        let parameters = if schema.is_object() || schema.is_array() { schema.clone() } else { json!({"type":"object","properties":{}}) };
+        let parameters = if schema.is_object() || schema.is_array() { strip_descriptions(schema) } else { json!({"type":"object","properties":{}}) };
         let mut tool = json!({"type":"function","name":name,"parameters":parameters});
-        if let Some(d) = t["description"].as_str() { tool["description"] = d.into(); }
-        Some(tool)
-    }).collect();
+        if let Some(d) = t["description"].as_str() { tool["description"] = truncate(d, 400).into(); }
+        if name.starts_with("mcp__") { mcp.push(tool) } else { builtin.push(tool) }
+    }
+    // Codex rejects requests whose tool count (a token-level limit, not bytes) grows too
+    // high. Keep built-ins first, then the prompter/softphone tools (the user's core MCP),
+    // then the rest in original order, and cap the total so a large MCP surface never
+    // silently becomes a server_error.
+    mcp.sort_by_key(|tool| {
+        let n = tool["name"].as_str().unwrap_or_default();
+        if n.contains("prompter") || n.contains("softphone") { 0 } else { 1 }
+    });
+    let mut tools = builtin;
+    tools.extend(mcp);
+    const MAX_TOOLS: usize = 170;
+    tools.truncate(MAX_TOOLS);
     if !tools.is_empty() { out["tools"] = tools.into(); }
     match body["tool_choice"]["type"].as_str() {
         Some("auto") => out["tool_choice"] = "auto".into(),

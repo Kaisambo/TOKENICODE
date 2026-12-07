@@ -22,6 +22,11 @@ pub(super) async fn send(client: &Client, endpoint: &str, auth: &OAuth, mut body
     if let Some(account) = credentials.account { request = request.header("ChatGPT-Account-ID", account); }
     if let Some(region) = credentials.residency { request = request.header("x-openai-internal-codex-residency", region); }
     let response = request.json(&body).send().await.map_err(|_| "codex_upstream_error")?;
+    log::info!("[relay] upstream status={}", response.status());
+    for (k, v) in response.headers() {
+        let k = k.as_str();
+        if k.starts_with("x-codex") || k == "content-type" { log::info!("[relay] header {}: {:?}", k, v); }
+    }
     if !response.status().is_success() { return Err("codex_upstream_error"); }
     Ok(response)
 }

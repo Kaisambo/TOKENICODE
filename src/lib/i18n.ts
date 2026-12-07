@@ -399,6 +399,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'settings.tab.provider': "Провайдер API",
     'settings.tab.cli': "CLI",
     'settings.tab.mcp': "Серверы MCP",
+    'settings.tab.plugins': "Плагины",
     'settings.tab.feedback': "Обратная связь",
     'settings.footer.changelog': "История изменений",
     'settings.footer.checkUpdate': "Проверить обновления",
@@ -636,6 +637,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'mcp.env': "Окружение",
     'mcp.type': "Тип",
     'mcp.noServers': "Серверы MCP не настроены",
+    'mcp.pluginServers': "Серверы из плагинов (только чтение)",
     'mcp.confirmDelete': "Удалить этот сервер MCP?",
     'mcp.save': "Сохранить",
     'mcp.cancel': "Отмена",
@@ -645,6 +647,19 @@ const messages: Record<Locale, Record<string, string>> = {
     'mcp.commandPlaceholder': "Введите команду, например npx",
     'mcp.refresh': "Обновить",
     'mcp.envCount': "переменных",
+
+    // Plugins
+    'plugins.title': "Плагины",
+    'plugins.enabledCount': "включено {enabled} из {total}",
+    'plugins.refresh': "Обновить",
+    'plugins.hint': "Плагины добавляют скиллы, команды, агентов, хуки и MCP-серверы. Изменения применяются к новым сессиям.",
+    'plugins.empty': "Плагины не установлены",
+    'plugins.skills': "скиллов",
+    'plugins.commands': "команд",
+    'plugins.agents': "агентов",
+    'plugins.hooks': "хуки",
+    'plugins.enable': "Включить",
+    'plugins.disable': "Выключить",
 
     // CLI Management
     'cli.check': "Проверить состояние CLI",
@@ -1153,6 +1168,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'settings.tab.provider': 'API Provider',
     'settings.tab.cli': 'CLI',
     'settings.tab.mcp': 'MCP Servers',
+    'settings.tab.plugins': 'Plugins',
     'settings.tab.feedback': 'Feedback',
     'settings.footer.changelog': 'Changelog',
     'settings.footer.checkUpdate': 'Check for Updates',
@@ -1390,6 +1406,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'mcp.env': 'Env',
     'mcp.type': 'Type',
     'mcp.noServers': 'No MCP servers configured',
+    'mcp.pluginServers': 'Plugin servers (read-only)',
     'mcp.confirmDelete': 'Are you sure you want to delete this MCP server?',
     'mcp.save': 'Save',
     'mcp.cancel': 'Cancel',
@@ -1399,6 +1416,19 @@ const messages: Record<Locale, Record<string, string>> = {
     'mcp.commandPlaceholder': 'Enter command, e.g. npx',
     'mcp.refresh': 'Refresh',
     'mcp.envCount': 'env vars',
+
+    // Plugins
+    'plugins.title': 'Plugins',
+    'plugins.enabledCount': '{enabled} of {total} enabled',
+    'plugins.refresh': 'Refresh',
+    'plugins.hint': 'Plugins add skills, commands, agents, hooks and MCP servers. Changes apply to new sessions.',
+    'plugins.empty': 'No plugins installed',
+    'plugins.skills': 'skills',
+    'plugins.commands': 'commands',
+    'plugins.agents': 'agents',
+    'plugins.hooks': 'hooks',
+    'plugins.enable': 'Enable',
+    'plugins.disable': 'Disable',
 
     // CLI Management
     'cli.check': 'Check CLI Status',

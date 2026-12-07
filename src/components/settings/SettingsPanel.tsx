@@ -8,9 +8,10 @@ import { GeneralTab } from './GeneralTab';
 import { ProviderTab } from './ProviderTab';
 import { CliTab } from './CliTab';
 import { McpTab } from './McpTab';
+import { PluginsTab } from './PluginsTab';
 import { FeedbackTab } from './FeedbackTab';
 
-type SettingsTab = 'general' | 'provider' | 'cli' | 'mcp' | 'feedback';
+type SettingsTab = 'general' | 'provider' | 'cli' | 'mcp' | 'plugins' | 'feedback';
 
 const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
   general: (
@@ -40,6 +41,12 @@ const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
       <circle cx="4" cy="11" r="0.75" fill="currentColor" />
     </svg>
   ),
+  plugins: (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+      <path d="M6 2v3H3v3h3v3h3V9h3V6H9V3H6z" />
+      <path d="M2 13h12" strokeLinecap="round" />
+    </svg>
+  ),
   feedback: (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M2 3h12a1 1 0 011 1v7a1 1 0 01-1 1H6l-3 3V4a1 1 0 011-1z" />
@@ -53,6 +60,7 @@ const TAB_ITEMS: { id: SettingsTab; labelKey: string }[] = [
   { id: 'provider', labelKey: 'settings.tab.provider' },
   { id: 'cli', labelKey: 'settings.tab.cli' },
   { id: 'mcp', labelKey: 'settings.tab.mcp' },
+  { id: 'plugins', labelKey: 'settings.tab.plugins' },
   { id: 'feedback', labelKey: 'settings.tab.feedback' },
 ];
 
@@ -132,6 +140,7 @@ export function SettingsPanel() {
             {activeTab === 'provider' && <ProviderTab />}
             {activeTab === 'cli' && <CliTab />}
             {activeTab === 'mcp' && <McpTab />}
+            {activeTab === 'plugins' && <PluginsTab />}
             {activeTab === 'feedback' && <FeedbackTab />}
           </div>
         </div>

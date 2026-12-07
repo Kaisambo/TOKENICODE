@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { bridge } from '../lib/tauri-bridge';
+import type { PluginMcpServer } from '../lib/tauri-bridge';
 
 // --- Types ---
 
@@ -17,6 +18,8 @@ export interface McpServer {
 
 interface McpState {
   servers: McpServer[];
+  /** Read-only plugin-declared servers (from enabledPlugins → .mcp.json). */
+  pluginServers: PluginMcpServer[];
   isLoading: boolean;
   editingServer: string | null;
   isAdding: boolean;
@@ -85,6 +88,7 @@ function parseServers(mcpServers: Record<string, unknown> | undefined): McpServe
 
 export const useMcpStore = create<McpState>()((set) => ({
   servers: [],
+  pluginServers: [],
   isLoading: false,
   editingServer: null,
   isAdding: false,
@@ -105,7 +109,10 @@ export const useMcpStore = create<McpState>()((set) => ({
         await writeClaudeJson(json);
       }
       const servers = parseServers(json.mcpServers as Record<string, unknown> | undefined);
-      set({ servers, isLoading: false });
+      const pluginServers = await bridge
+        .listPluginMcpServers()
+        .catch(() => [] as PluginMcpServer[]);
+      set({ servers, pluginServers, isLoading: false });
     } catch {
       set({ isLoading: false });
     }

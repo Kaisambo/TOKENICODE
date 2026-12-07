@@ -74,6 +74,36 @@ export interface FileNode {
   children: FileNode[] | null;
 }
 
+export interface PluginMcpServer {
+  name: string;
+  plugin: string;
+  config: {
+    type?: string;
+    command?: string;
+    args?: string[];
+    url?: string;
+    env?: Record<string, string>;
+    [key: string]: unknown;
+  };
+}
+
+export interface PluginInfo {
+  /** `name@marketplace` — key in `enabledPlugins`. */
+  key: string;
+  name: string;
+  marketplace: string;
+  version: string;
+  description: string;
+  author: string;
+  enabled: boolean;
+  install_path: string;
+  skills: number;
+  commands: number;
+  agents: number;
+  has_hooks: boolean;
+  has_mcp: boolean;
+}
+
 export interface RecentProject {
   name: string;
   path: string;
@@ -315,6 +345,15 @@ export const bridge = {
 
   getHomeDir: () =>
     invoke<string>('get_home_dir'),
+
+  listPluginMcpServers: () =>
+    invoke<PluginMcpServer[]>('list_plugin_mcp_servers'),
+
+  listPlugins: () =>
+    invoke<PluginInfo[]>('list_plugins'),
+
+  setPluginEnabled: (key: string, enabled: boolean) =>
+    invoke<void>('set_plugin_enabled', { key, enabled }),
 
   exportSessionMarkdown: (path: string, outputPath: string, conversationOnly = false) =>
     invoke<void>('export_session_markdown', { path, outputPath, conversationOnly }),

@@ -58,6 +58,14 @@ impl Projection {
                 }
             }
             "response.output_item.done"=>self.close(&mut out),
+            "response.failed"=>{
+                self.start(&mut out);
+                let msg=e["response"]["error"]["message"].as_str().unwrap_or("codex request failed").to_string();
+                self.block(&mut out,json!({"type":"text","text":""}));
+                out.push(json!({"type":"content_block_delta","index":self.index,"delta":{"type":"text_delta","text":msg}}));
+                self.close(&mut out);
+                self.end(&mut out,false,&Value::Null);
+            }
             "response.completed"|"response.incomplete"=>{
                 self.start(&mut out);let r=&e["response"];
                 self.end(&mut out,kind=="response.incomplete" && r["incomplete_details"]["reason"]=="max_output_tokens",&r["usage"]["output_tokens"]);
@@ -77,3 +85,67 @@ impl TextResponse {
     pub fn finish(self,model:&str)->Value{non_stream_message(model,self.0)}
 }
 pub fn non_stream_message(model:&str,text:String)->Value{json!({"id":"msg_1","type":"message","role":"assistant","model":model,"content":[{"type":"text","text":text}],"stop_reason":"end_turn","usage":{"input_tokens":0,"output_tokens":0}})}
+
+/// Non-streaming response collector: rebuilds the full assistant message from the
+/// projected stream events, including tool_use blocks (the old TextResponse dropped
+/// tool calls, which broke the CLI's tool loop for `stream:false`).
+#[derive(Default)]
+pub struct FullResponse {
+    content: Vec<Value>,
+    cur_text: Option<String>,
+    cur_tool: Option<(String, String, String)>, // (id, name, accumulated input json)
+    stop_reason: String,
+}
+impl FullResponse {
+    pub fn push(&mut self, e: &Value) {
+        match e["type"].as_str().unwrap_or_default() {
+            "content_block_start" => {
+                let b = &e["content_block"];
+                match b["type"].as_str() {
+                    Some("text") => self.cur_text = Some(String::new()),
+                    Some("tool_use") => {
+                        let id = b["id"].as_str().unwrap_or_default().to_string();
+                        let name = b["name"].as_str().unwrap_or_default().to_string();
+                        self.cur_tool = Some((id, name, String::new()));
+                    }
+                    _ => {}
+                }
+            }
+            "content_block_delta" => {
+                let d = &e["delta"];
+                match d["type"].as_str() {
+                    Some("text_delta") => {
+                        if let (Some(t), Some(s)) = (self.cur_text.as_mut(), d["text"].as_str()) { t.push_str(s); }
+                    }
+                    Some("input_json_delta") => {
+                        if let (Some((_, _, j)), Some(s)) = (self.cur_tool.as_mut(), d["partial_json"].as_str()) { j.push_str(s); }
+                    }
+                    _ => {}
+                }
+            }
+            "content_block_stop" => {
+                if let Some(t) = self.cur_text.take() { self.content.push(json!({"type":"text","text":t})); }
+                if let Some((id, name, j)) = self.cur_tool.take() {
+                    let input = serde_json::from_str::<Value>(&j).unwrap_or(json!({}));
+                    self.content.push(json!({"type":"tool_use","id":id,"name":name,"input":input}));
+                }
+            }
+            "message_delta" => {
+                if let Some(s) = e["delta"]["stop_reason"].as_str() { self.stop_reason = s.to_string(); }
+            }
+            _ => {}
+        }
+    }
+    pub fn finish(self, model: &str) -> Value {
+        json!({
+            "id": format!("msg_{}", Uuid::new_v4()),
+            "type": "message",
+            "role": "assistant",
+            "model": model,
+            "content": self.content,
+            "stop_reason": if self.stop_reason.is_empty() { "end_turn".to_string() } else { self.stop_reason },
+            "stop_sequence": Value::Null,
+            "usage": {"input_tokens": 0, "output_tokens": 0}
+        })
+    }
+}
