@@ -1688,6 +1688,24 @@ fn build_mcp_scratch_config(stdin_id: &str) -> Option<std::path::PathBuf> {
     Some(path)
 }
 
+/// Claude Code namespaces plugin MCP servers as `plugin:<plugin>:<server>`.
+/// OAuth credentials in `~/.claude/.credentials.json` are keyed by that name,
+/// so the per-session scratch config must use it too.
+fn plugin_mcp_key(plugin: &str, server: &str) -> String {
+    format!("plugin:{plugin}:{server}")
+}
+
+#[cfg(test)]
+mod plugin_mcp_key_tests {
+    use super::plugin_mcp_key;
+
+    #[test]
+    fn namespaces_like_claude_code() {
+        assert_eq!(plugin_mcp_key("orbitai-logs", "grafana"), "plugin:orbitai-logs:grafana");
+        assert_eq!(plugin_mcp_key("orbitai-kaiten", "kaiten"), "plugin:orbitai-kaiten:kaiten");
+    }
+}
+
 /// Collect MCP servers declared by enabled plugins: `~/.claude/settings.json`
 /// → `enabledPlugins` → each plugin's `.mcp.json`. `--strict-mcp-config` strips
 /// plugin MCP servers, so they are re-added to the per-session config here.
@@ -1718,7 +1736,7 @@ fn collect_plugin_mcp_servers(home: &std::path::Path) -> serde_json::Map<String,
         let Some(servers) = mcp.get("mcpServers").and_then(|v| v.as_object()) else { continue; };
         let plugin_root = dir.path().to_string_lossy().into_owned();
         for (name, value) in servers {
-            merged.insert(name.clone(), expand_mcp_vars(value.clone(), &plugin_root));
+            merged.insert(plugin_mcp_key(plugin, name), expand_mcp_vars(value.clone(), &plugin_root));
         }
     }
     merged
